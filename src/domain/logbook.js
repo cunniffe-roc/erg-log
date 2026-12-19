@@ -7,6 +7,7 @@
 
 import { BENCHMARKS, KINDS } from './model.js';
 import { isValidISO } from './time.js';
+import { pinOpening } from './opening.js';
 
 export const LOGBOOK_FORMAT = 'pace-logbook';
 export const LOGBOOK_VERSION = 1;
@@ -76,6 +77,7 @@ export function migrateSaved(saved) {
     meta: { ...base.meta, ...(saved.meta || {}) },
     deletedIds: saved.deletedIds || [],
     targets: saved.targets || {},
+    opening: pinOpening(saved.opening, saved.workouts),
   };
 }
 
@@ -207,6 +209,8 @@ export function mergeLogbook(profile, lb) {
   };
   const hasOwnTargets = Object.keys(profile.targets || {}).length > 0;
   const newOpening = lb.opening && (!profile.opening || profile.opening.id !== lb.opening.id);
+  // The same gift loaded again keeps the race it was opened with, even if he has beaten it since.
+  const opening = lb.opening && !newOpening ? { ...profile.opening, ...lb.opening } : lb.opening || profile.opening || null;
   const next = {
     ...profile,
     schema: SCHEMA,
@@ -215,7 +219,7 @@ export function mergeLogbook(profile, lb) {
     deletedIds: [...deleted],
     targets: hasOwnTargets ? profile.targets : lb.targets || {},
     showTarget: hasOwnTargets ? profile.showTarget : !!lb.showTarget,
-    opening: lb.opening || profile.opening || null,
+    opening: pinOpening(opening, workouts),
     openingSeen: newOpening ? !!lb.openingSeen : !!profile.openingSeen,
     nextSeq: Math.max(profile.nextSeq || 10000, ...workouts.map((w) => w.seq || 0)),
   };

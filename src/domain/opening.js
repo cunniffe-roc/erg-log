@@ -24,6 +24,29 @@ export function openingModel(profile, key = '2k') {
   return { key, best, prev, gapMs: prev.durationMs - best.durationMs };
 }
 
+/**
+ * Which two results a gift opening is about, kept by id from the moment it arrives, so it stays the
+ * same race after he beats it. An opening that already knows is left alone.
+ */
+export function pinOpening(opening, workouts) {
+  if (!opening || (opening.bestId && opening.prevId)) return opening || null;
+  const om = openingModel({ workouts });
+  return om ? { ...opening, bestId: om.best.id, prevId: om.prev.id } : opening;
+}
+
+/** The race his gift opened with. Null without a gift, or when either result is no longer in his log. */
+export function giftModel(profile) {
+  const o = profile.opening;
+  if (!o) return null;
+  if (!o.bestId || !o.prevId) return openingModel(profile);
+  const best = profile.workouts.find((w) => w.id === o.bestId);
+  const prev = profile.workouts.find((w) => w.id === o.prevId);
+  if (!best || !prev || best.protocol !== prev.protocol || !(best.durationMs < prev.durationMs)) return null;
+  return { key: best.protocol, best, prev, gapMs: prev.durationMs - best.durationMs };
+}
+
+export const sameRace = (a, b) => !!a && !!b && a.best.id === b.best.id && a.prev.id === b.prev.id;
+
 /** Timeline: where the fast part starts, how long each part takes in real time, the gap in meters. */
 export function openingTimeline(om, { fast = FAST } = {}) {
   const A0 = trackFromWorkout(om.best, { role: 'athlete' });

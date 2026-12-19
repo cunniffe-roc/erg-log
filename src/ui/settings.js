@@ -6,8 +6,8 @@ import { state, profile, changed, importLogbookText } from '../state/store.js';
 import { app } from '../state/app.js';
 import { toLogbook } from '../domain/logbook.js';
 import { personalBest } from '../domain/metrics.js';
-import { openingModel } from '../domain/opening.js';
-import { fmtDuration, fmtSec } from '../domain/time.js';
+import { openingModel, giftModel, sameRace } from '../domain/opening.js';
+import { fmtDuration, fmtSec, fmtDateShort } from '../domain/time.js';
 import { sheet } from './common.js';
 import { icon } from './icons.js';
 import { giftPending } from './opening.js';
@@ -31,11 +31,29 @@ export function fileButton(label, { primary = false } = {}) {
   return html`<label class="${cx('btn', primary ? 'btn-primary' : 'btn-quiet', 'file-btn')}">${icon('add', { size: 18 })}${label}<input type="file" accept=".json,application/json" data-change="lb-file" class="sr" /></label>`;
 }
 
+/** His best as it stands now, and the race his gift opened with. One section while they're the same race. */
+function secondsSections(p) {
+  const now = openingModel(p);
+  const gift = giftModel(p);
+  const beaten = gift && !sameRace(now, gift);
+  const section = (title, text, act, buttons = '', note = '') => html`<h3 class="h-sub">${title}</h3>
+    <p class="body-2">${text}</p>
+    <div class="row-actions"><button class="btn btn-quiet" data-act="${act}">${icon('play', { size: 18 })}Replay it</button>${buttons}</div>
+    ${note}`;
+  const secs = (om) => html`<span class="num">${fmtSec(om.gapMs)}</span> seconds`;
+  const wrapped = giftPending(p);
+  const rewrap = gift ? html`<button class="btn btn-quiet" data-act="opening-rewrap" ${wrapped ? 'disabled' : ''}>${wrapped ? 'Wrapped' : 'Wrap it again'}</button>` : '';
+  const note = gift ? html`<p class="note">"Wrap it again" is for a rehearsal: the wrapped screen shows the next time the app opens.</p>` : '';
+  const best = 'Your best against the result it beat, ending with the wait.';
+  return html`
+    ${now ? section(html`The ${secs(now)}`, best, 'opening-replay', beaten ? '' : rewrap, beaten ? '' : note) : ''}
+    ${beaten ? section(html`The original ${secs(gift)}`, `The race this app first opened with: ${fmtDateShort(gift.best.date)} against ${fmtDateShort(gift.prev.date)}.`, 'opening-original', rewrap, note) : ''}`;
+}
+
 export function settingsSheet() {
   const p = profile();
   const n = p.workouts.length;
   const best = personalBest(p.workouts, '2k');
-  const om = openingModel(p);
   const imp = state.session.lastImport;
   const build = document.querySelector('meta[name="pace-build"]')?.content || 'local';
   const body = html`
@@ -47,15 +65,7 @@ export function settingsSheet() {
       <button class="btn btn-quiet" data-act="lb-export" ${n ? '' : 'disabled'}>Save a backup</button>
     </div>
     <p class="note">Loading a file adds new results and updates corrected ones. Nothing on this phone is removed, and results deleted here stay deleted. A backup is a logbook file: keep it in Files or send it to yourself.</p>
-    ${om
-      ? html`<h3 class="h-sub">The <span class="num">${fmtSec(om.gapMs)}</span> seconds</h3>
-          <p class="body-2">Your best against the result it beat, ending with the wait.</p>
-          <div class="row-actions">
-            <button class="btn btn-quiet" data-act="opening-replay">${icon('play', { size: 18 })}Replay it</button>
-            ${p.opening ? html`<button class="btn btn-quiet" data-act="opening-rewrap" ${giftPending(p) ? 'disabled' : ''}>${giftPending(p) ? 'Wrapped' : 'Wrap it again'}</button>` : ''}
-          </div>
-          ${p.opening ? html`<p class="note">"Wrap it again" is for a rehearsal: the wrapped screen shows the next time the app opens.</p>` : ''}`
-      : ''}
+    ${secondsSections(p)}
     <h3 class="h-sub">Display</h3>
     <div class="demo-row"><div class="demo-lab">Motion</div>${seg('motion', [['system', 'System'], ['full', 'Full'], ['reduced', 'Reduced']], state.app.motion)}</div>
     <div class="demo-row"><div class="demo-lab">Text size</div>${seg('largeText', [['off', 'Default'], ['on', 'Large']], state.app.largeText ? 'on' : 'off')}</div>

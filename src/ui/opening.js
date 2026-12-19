@@ -1,11 +1,13 @@
 // "The N seconds" on screen. Gift mode starts wrapped ("For <name>", tap to open) and is shown once,
-// the first time the app opens after the logbook file is loaded. Replay mode starts straight away.
+// the first time the app opens after the logbook file is loaded. Original mode plays that same race again
+// at any time; replay mode plays his best as it stands now. Both start straight away.
 //
 //  1. The last split of his best against the result it beat, about eight times real speed.
 //  2. He crosses: the clock holds at his time and everything drops to real speed.
 //  3. The other boat is still rowing. A counter climbs, in real seconds, to his margin.
 //  4. It crosses: "8.1 seconds. You just waited through every one of them."
-//  5. An empty third lane, and the message from the logbook file.
+//  5. An empty third lane, and the message. The gift's own words stay with the race it was given for:
+//     a later best gets the plain line and no sign-off.
 //
 // Real elapsed time comes from the clock, not from counting frames, so the wait is exactly his margin
 // even when frames drop.
@@ -15,10 +17,10 @@ import { state, profile, changed } from '../state/store.js';
 import { app } from '../state/app.js';
 import { fmtDuration, fmtSec, fmtDateShort } from '../domain/time.js';
 import { BENCHMARKS } from '../domain/model.js';
-import { openingModel, openingTimeline, openingAt, openingRealMs, openingStrokePhase } from '../domain/opening.js';
+import { openingModel, giftModel, sameRace, openingTimeline, openingAt, openingRealMs, openingStrokePhase } from '../domain/opening.js';
 import { sceneMarkup, strokePose, REST_POSE } from './course.js';
 
-let run = null; // { mode, stage: 'wrap'|'play'|'done', t0, tl, om }
+let run = null; // { mode: 'gift'|'original'|'replay', stage: 'wrap'|'play'|'done', t0, tl, om }
 let raf = 0;
 
 const now = () => performance.now();
@@ -27,14 +29,14 @@ const tenthsDown = (ms) => (Math.floor(ms / 100 + 1e-9) / 10).toFixed(1);
 
 /** Is the one-time gift waiting to be opened? */
 export function giftPending(p = profile()) {
-  return !state.demo && !!p?.opening && !p.openingSeen && !!openingModel(p);
+  return !state.demo && !!p?.opening && !p.openingSeen && !!giftModel(p);
 }
 
 function ensureRun(mode) {
   const p = profile();
-  const om = openingModel(p);
+  const om = mode === 'replay' ? openingModel(p) : giftModel(p);
   if (!om) return null;
-  if (!run || run.mode !== mode || run.om.best.id !== om.best.id || run.om.prev.id !== om.prev.id) {
+  if (!run || run.mode !== mode || !sameRace(run.om, om)) {
     run = { mode, stage: mode === 'gift' ? 'wrap' : 'play', t0: null, om, tl: openingTimeline(om) };
   }
   return run;
@@ -82,10 +84,10 @@ function frame(r) {
 }
 
 export function openingMarkup(param) {
-  const r = ensureRun(param === 'gift' ? 'gift' : 'replay');
+  const r = ensureRun(param === 'gift' || param === 'original' ? param : 'replay');
   if (!r) return html`<section class="opening" role="dialog" aria-label="Opening"><p class="body-2">Nothing to replay yet.</p><button class="btn btn-quiet" data-act="opening-close">Close</button></section>`;
   const p = profile();
-  const o = p.opening || {};
+  const o = (sameRace(r.om, giftModel(p)) && p.opening) || {};
   const secs = fmtSec(r.om.gapMs);
   const label = BENCHMARKS[r.om.key].label;
 
@@ -197,5 +199,9 @@ export const openingActions = {
   'opening-replay': () => {
     run = null;
     app.openOverlay('opening', 'replay');
+  },
+  'opening-original': () => {
+    run = null;
+    app.openOverlay('opening', 'original');
   },
 };
