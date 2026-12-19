@@ -31,6 +31,12 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
   display: flex;
   flex-direction: column;
 }
+/* Opened from the Home Screen: iOS leaves the status bar's height out of dvh, which would stop the
+   app short of the bottom edge. vh is the whole screen there. */
+@media (display-mode: standalone) {
+  body { background: var(--bg); }
+  .device { height: 100vh; }
+}
 @media (min-width: 600px) and (min-height: 760px) {
   body { display: grid; place-items: center; background: radial-gradient(1200px 800px at 50% 30%, #07182a, var(--page)); }
   #app { height: auto; }
@@ -450,13 +456,16 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 /* ---------- Sheets ---------- */
 .overlay { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
 .overlay.open { pointer-events: auto; }
+/* Keyboard up: iOS slides the page under the keyboard, so pin sheets to the part still showing. */
+html.kb .overlay { position: fixed; inset: auto 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); }
+html.kb .sheet-foot { padding-bottom: 12px; }
 .scrim { position: absolute; inset: 0; background: rgba(1, 7, 12, 0.62); animation: fade var(--dur) var(--ease); }
 .sheet {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  max-height: min(94%, calc(var(--vvh, 100dvh) - 12px));
+  max-height: calc(100% - env(safe-area-inset-top) - 10px); /* never under the notch */
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -723,7 +732,7 @@ html.shot .rec-line { stroke-dashoffset: 0; }
 .file-btn { position: relative; cursor: pointer; }
 
 /* ---------- "Replay the N seconds" under Today's headline ---------- */
-.replay-secs { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); margin-top: 6px; color: var(--athlete); font-size: var(--fs-sm); font-weight: var(--fw-semi); }
+.replay-secs { display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); margin: 6px 0 0 -6px; color: var(--athlete); font-size: var(--fs-sm); font-weight: var(--fw-semi); }
 
 /* ---------- The opening: "The N seconds" ---------- */
 @keyframes op-in { from { opacity: 0; } to { opacity: 1; } }

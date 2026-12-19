@@ -141,7 +141,7 @@ function resultBlock(p, h) {
 function replaySeconds(p, h) {
   const om = h.key === '2k' ? openingModel(p, '2k') : null;
   if (!om || om.best.id !== h.latest.id) return '';
-  return html`<button class="btn-text replay-secs" data-act="opening-replay">${icon('play', { size: 16 })}Replay the <span class="num">${fmtSec(om.gapMs)}</span> seconds</button>`;
+  return html`<button class="btn-text replay-secs" data-act="opening-replay">${icon('play', { size: 16 })}<span>Replay the <span class="num">${fmtSec(om.gapMs)}</span> seconds</span></button>`;
 }
 
 function weekBlock(p, h) {

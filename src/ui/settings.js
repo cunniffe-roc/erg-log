@@ -70,7 +70,7 @@ async function exportLogbook() {
   const file = typeof File === 'function' ? new File([text], name, { type: 'application/json' }) : null;
   if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'PACE logbook' });
+      await navigator.share({ files: [file] }); // no title: iOS would save it as a second, text file
       app.showToast('Backup ready. Keep it in Files.');
       return;
     } catch (e) {

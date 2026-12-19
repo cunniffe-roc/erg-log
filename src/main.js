@@ -556,8 +556,30 @@ addEventListener('focus', onReturn);
 addEventListener('pageshow', onReturn);
 
 if (window.visualViewport) {
-  const vv = () => document.documentElement.style.setProperty('--vvh', `${Math.round(window.visualViewport.height)}px`);
-  window.visualViewport.addEventListener('resize', vv);
+  const view = window.visualViewport;
+  const root$ = document.documentElement;
+  // Newer iPhones shrink the page for the keyboard, older ones slide it up behind. Either way the
+  // visible height drops well below the tallest seen at this width, so compare with that.
+  let full = { w: 0, h: 0 };
+  const vv = () => {
+    const w = Math.round(view.width * view.scale);
+    if (w !== full.w) full = { w, h: 0 };
+    full.h = Math.max(full.h, view.height * view.scale);
+    root$.style.setProperty('--vvh', `${Math.round(view.height)}px`);
+    root$.style.setProperty('--vvt', `${Math.round(view.offsetTop)}px`);
+    const field = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.nodeName || '') ? document.activeElement : null;
+    const kb = !!field && view.scale < 1.05 && full.h - view.height > 120;
+    if (kb === root$.classList.contains('kb')) return;
+    root$.classList.toggle('kb', kb);
+    // Keep the field and the line under it ("Reads as 7:38.9") in view above the Save bar.
+    if (kb)
+      requestAnimationFrame(() => {
+        (field.closest('.field') || field).scrollIntoView({ block: 'center' });
+        window.scrollTo(0, 0);
+      });
+  };
+  view.addEventListener('resize', vv);
+  view.addEventListener('scroll', vv);
   vv();
 }
 
