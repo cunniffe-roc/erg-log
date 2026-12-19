@@ -805,7 +805,8 @@ html.shot .rec-line { stroke-dashoffset: 0; }
 .best-time .num { font-variant-numeric:proportional-nums; font-feature-settings:normal; }
 .best-time .tenth { font-size:.82em; letter-spacing:-.047em; color:inherit; }
 .best-date, .lake-hint { font-size:.87rem; font-weight:450; letter-spacing:-.01em; line-height:1.5; color:#d6e4e5; text-align:center; }
-.best-delta:before { content:'·'; color:var(--text-2); margin:0 9px; }
+.best-dot { color:var(--text-2); margin:0 6px; }
+.best-delta { white-space:nowrap; }
 .regatta { position:relative; flex:1 0 202px; }
 .shell-art { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .lake-actions { display:grid; gap:12px; padding:0 0 23px; }

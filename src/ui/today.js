@@ -145,7 +145,7 @@ export function todayScreen() {
     <div class="best-block">
       <p class="best-kicker">${BENCHMARKS[key].label} personal best</p>
       <h1 class="best-time" aria-label="${fmtDuration(best.durationMs)}">${heroTime(best.durationMs)}</h1>
-      <p class="best-date">${fmtDateShort(best.date)}${om ? html`<span class="best-delta">${fmtSec(om.gapMs)} s faster than ${fmtDateShort(om.prev.date)}</span>` : ''}</p>
+      <p class="best-date">${fmtDateShort(best.date)}${om ? html`<span class="best-dot"> · </span><span class="best-delta">${fmtSec(om.gapMs)} s faster than ${fmtDateShort(om.prev.date)}</span>` : ''}</p>
     </div>
     <div class="regatta" data-opaque="skiff">${single()}</div>
     <div class="lake-actions">
