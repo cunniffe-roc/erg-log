@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- PACE app icon: an overhead single scull crossing the finish line. Square: the phone rounds it. -->
+  <rect width="512" height="512" fill="#051421"/>
+  <path d="M112 364h56M300 392h44M148 176h40M318 150h30" stroke="#123a55" stroke-width="10" stroke-linecap="round"/>
+  <path d="M80 320h288l64-32-64-32H80l32 32z" fill="#49DAFF"/>
+  <path d="M232 200l-34 176M232 376l-34-176" stroke="#9fe9ff" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="216" cy="288" r="14" fill="#051421"/>
+  <path d="M400 112v288" stroke="#F4FAFF" stroke-width="22"/>
+</svg>

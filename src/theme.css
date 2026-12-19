@@ -1,0 +1,77 @@
+/* PACE theme — typography, spacing, color and motion in one place.
+   Change a token here and every screen, chart and SVG follows. */
+
+:root {
+  /* Color */
+  --page: #020b13; /* quiet desktop background around the handset */
+  --bg: #051421; /* full-bleed canvas */
+  --water: #0b2436; /* water surface */
+  --water-deep: #082031;
+  --surface: #0d2a3e; /* sheets, inputs */
+  --surface-2: #123349;
+  --rule: rgba(169, 194, 210, 0.16);
+  --rule-strong: rgba(169, 194, 210, 0.32);
+  --text: #f4faff;
+  --text-2: #a9c2d2;
+  --text-3: #86a3b5; /* still ≥ 4.5:1 on --bg */
+  --athlete: #49daff; /* the athlete, always */
+  --athlete-ink: #03202b; /* text on cyan */
+  --pearl: #e4ecf2; /* previous best / reference */
+  --target: #bef864; /* reserved for the goal */
+  --target-ink: #1a2a05;
+  --warn: #ffc979; /* uncertain digits, validation (always with text) */
+  --glint: #cfe9f7;
+
+  /* Type */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
+  --fs-hero: 76px;
+  --fs-hero-sm: 60px;
+  --fs-xl: 1.75rem; /* 28 */
+  --fs-lg: 1.25rem; /* 20 */
+  --fs-md: 1.0625rem; /* 17 */
+  --fs-sm: 0.9375rem; /* 15 */
+  --fs-xs: 0.8125rem; /* 13 — smallest caption */
+  --fw-bold: 700;
+  --fw-semi: 600;
+  --tracking-tight: -0.035em;
+
+  /* Space: 8 px rhythm, 20 px side margins */
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --s5: 40px;
+  --margin: 20px;
+  --hit: 44px;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --nav-h: 64px;
+  --header-h: 52px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur: 240ms;
+  --dur-sheet: 280ms;
+  --dur-record: 800ms; /* the whole record moment, never longer */
+}
+
+html.large-text {
+  font-size: 20px; /* demo control to test large text */
+  --fs-hero: 64px;
+}
+
+@media (max-width: 359px) {
+  :root {
+    --margin: 16px;
+    --fs-hero: 64px;
+  }
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 1ms !important;
+}
