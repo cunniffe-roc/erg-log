@@ -6,11 +6,11 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#051421",
-  "theme_color": "#051421",
+  "background_color": "#03161d",
+  "theme_color": "#03161d",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/blade-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/blade-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/blade-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -2,13 +2,13 @@
 import { html, raw } from './lib/html.js';
 import { morph, markLiveInput } from './lib/morph.js';
 import { state, boot, changed, subscribe, profile, pid, loadScenario, resetProfileUi, freshProfile, clearStorage, refreshToday } from './state/store.js';
-import { raceModel, homeModel, defaultOpponentId } from './state/selectors.js';
+import { raceModel, defaultOpponentId } from './state/selectors.js';
 import { benchmarkTests, BENCHMARKS } from './domain/model.js';
 import { latestTest } from './domain/metrics.js';
 import { animTimeAt, raceEndMs, raceMsPerRealMs } from './domain/replay.js';
 import { createPlayer, tick, play, pause, restart, seek, setSpeed, playSegment, SPEEDS } from './domain/player.js';
 import { tabbar, toast } from './ui/common.js';
-import { todayScreen } from './ui/today.js';
+import { todayScreen, BLADES, blade } from './ui/today.js';
 import { raceScreen, raceFrame, matchupSheet } from './ui/race.js';
 import { cardSheet, splitsSheet } from './ui/card.js';
 import { progressScreen, whatifSheet, progressActions } from './ui/progress.js';
@@ -19,6 +19,9 @@ import { recordSheet } from './ui/record.js';
 import { demoSheet, demoActions } from './ui/demo.js';
 import { settingsSheet, settingsActions } from './ui/settings.js';
 import { openingMarkup, openingActions, syncOpening, giftPending } from './ui/opening.js';
+import { monitorSheet, monitorActions } from './ui/monitor.js';
+import { setupScreen, setupActions, loadSetup } from './ui/setup.js';
+import { readSetup, isUntouched } from './domain/setup.js';
 import { app } from './state/app.js';
 
 const root = document.getElementById('app');
@@ -153,6 +156,8 @@ function overlayMarkup() {
     case 'scan':
     case 'review':
       return scanSheet(state.ui.overlayParam);
+    case 'monitor':
+      return monitorSheet();
     case 'demo':
       return state.demo ? demoSheet() : '';
     case 'settings':
@@ -192,9 +197,11 @@ function measure() {
 }
 
 function appMarkup() {
+  // A setup link in the browser: one screen, and the address stays as it is for "Add to Home Screen".
+  if (state.session.setup) return html`<div id="device" class="device"><main id="screen" class="screen" data-key="setup">${setupScreen()}</main><div id="overlay" class="overlay"></div><div class="toast-slot" aria-live="polite">${toast(state.ui.toast)}</div></div>`.s;
   const overlay = state.ui.overlay ? overlayMarkup() : '';
   const ov = String(overlay);
-  return html`<div id="device" class="device ${state.app.largeText ? 'is-large' : ''}">
+  return html`<div id="device" style="--paint:${blade()[1]}" class="device ${state.app.largeText ? 'is-large' : ''}">
     <main id="screen" class="screen screen-${state.ui.tab}" data-key="screen-${state.ui.tab}-${pid()}" ${raw(ov ? 'aria-hidden="true"' : '')}>${screenMarkup()}</main>
     ${tabbar(state.ui.tab)}
     <div id="overlay" class="overlay ${ov ? 'open' : ''}">${raw(ov)}</div>
@@ -242,6 +249,9 @@ function paintRace() {
   const fr = raceFrame(rm, pl.t);
   const svg = document.getElementById('race-svg');
   if (!svg) return;
+  svg.setAttribute('viewBox', `0 0 ${fr.W} ${fr.H}`);
+  svg.setAttribute('width', fr.W);
+  svg.setAttribute('height', fr.H);
   svg.innerHTML = fr.markup;
   const set = (id, text) => {
     const el = document.getElementById(id);
@@ -301,61 +311,11 @@ export function showToast(text, { undo = false } = {}) {
 }
 
 // ---------- Actions ----------
-function watchFromHome() {
-  const p = profile();
-  const key = raceKey();
-  const h = homeModel(p, key, state.today, state.app.homeLayout === 'chase' ? 'target' : 'best');
-  if (h.empty) return;
-  state.ui.selectedTestId[pid()] = h.latest.id;
-  state.ui.opponentId[pid()] = h.rm.opp.id;
-  state.ui.benchmark = key;
-  version++;
-  syncPlayer();
-  const rm = state.cache.race();
-  const end = raceEndMs(rm.athlete, rm.oppTrack);
-  const finishMode = h.preview.action === 'finish';
-  // Shared geometry: finish mode continues from the preview frame; otherwise start from zero.
-  state.replay.player = seek(state.replay.player, finishMode ? h.preview.tMs : 0);
-  state.replay.summaryDismissed = false;
-  const start = () => {
-    if (state.cache.reducedMotion()) {
-      state.replay.player = seek(state.replay.player, end);
-      changed({ persist: false });
-      return;
-    }
-    state.replay.player = finishMode ? playSegment(state.replay.player, h.preview.tMs, end, 0.5) : play(state.replay.player);
-    changed({ persist: false });
-    startLoop();
-  };
-  const go = () => {
-    state.ui.tab = 'race';
-    state.ui.overlay = null;
-    history.pushState(null, '', hashFor('race'));
-    render();
-  };
-  if (document.startViewTransition && !state.cache.reducedMotion()) {
-    const vt = document.startViewTransition(go);
-    vt.finished.then(start, start);
-  } else {
-    go();
-    start();
-  }
-}
-
-function replayFinal() {
-  const rm = state.cache.race();
-  const pl = state.replay.player;
-  if (!rm || !pl) return;
-  const seg = rm.segs[rm.segs.length - 1];
-  const from = Math.min(animTimeAt(rm.athlete, seg.fromM), animTimeAt(rm.oppTrack, seg.fromM));
-  state.replay.summaryDismissed = false;
-  if (state.cache.reducedMotion()) state.replay.player = seek(pl, raceEndMs(rm.athlete, rm.oppTrack));
-  else state.replay.player = playSegment(pl, Math.max(0, from - 400), raceEndMs(rm.athlete, rm.oppTrack), 0.5);
-  changed({ persist: false });
-  document.querySelector('.race-scene')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-}
-
 const actions = {
+  paint: () => {
+    state.app.bladeIndex = ((Number(state.app.bladeIndex) || 0) + 1) % BLADES.length;
+    changed();
+  },
   nav: (d) => navigate(d.tab),
   open: (d) => openOverlay(d.overlay, d.param || null),
   close: () => closeOverlay(),
@@ -365,21 +325,11 @@ const actions = {
     formActions.ensureDraft();
     openOverlay('add');
   },
-  watch: () => watchFromHome(),
+  'see-entry': (d) => {
+    navigate('log', null, null, { replace: true }); // closing the entry leaves him in the Logbook
+    navigate('log', 'detail', d.id);
+  },
   'full-race': () => {
-    const onRace = state.ui.tab === 'race';
-    if (!onRace) {
-      const p = profile();
-      const key = raceKey();
-      const h = homeModel(p, key, state.today, state.app.homeLayout === 'chase' ? 'target' : 'best');
-      if (!h.empty) {
-        state.ui.selectedTestId[pid()] = h.latest.id;
-        state.ui.opponentId[pid()] = h.rm.opp.id;
-      }
-      navigate('race');
-      version++;
-      syncPlayer();
-    }
     if (state.replay.player) {
       state.replay.player = state.cache.reducedMotion() ? seek(state.replay.player, 0) : restart(state.replay.player);
       state.replay.summaryDismissed = false;
@@ -391,15 +341,6 @@ const actions = {
     if (state.ui.tab !== 'race') navigate('race');
     if (state.replay.player && !state.cache.reducedMotion()) state.replay.player = restart(state.replay.player);
     changed({ persist: false });
-  },
-  primary: (d) => {
-    const p = profile();
-    if (d.value === 'off') p.showTarget = false;
-    else {
-      p.showTarget = true;
-      state.app.homeLayout = d.value === 'target' ? 'chase' : 'personal';
-    }
-    changed();
   },
   play: () => {
     if (!state.replay.player) return;
@@ -490,6 +431,8 @@ const actions = {
   ...logActions,
   ...settingsActions,
   ...openingActions,
+  ...setupActions,
+  ...monitorActions,
 };
 
 // Shared helpers for UI modules.
@@ -587,12 +530,19 @@ if (window.visualViewport) {
 (async () => {
   const params = new URLSearchParams(location.search);
   await boot({ params });
+  // A private setup link: the installed app takes its results once; the browser asks to install first.
+  const setup = state.demo ? null : readSetup(location.hash);
+  if (setup && isUntouched(profile())) {
+    const installed = document.documentElement.classList.contains('installed');
+    if (installed) changed({ persist: loadSetup(setup) });
+    else state.session.setup = setup; // index.html leaves the manifest out, so the icon keeps this address
+  }
   const r = parseHash();
   state.ui.tab = params.get('tab') || r.tab;
   state.ui.overlay = params.get('overlay') || r.overlay;
   state.ui.overlayParam = r.param;
   if (params.get('bench')) state.ui.benchmark = params.get('bench');
-  history.replaceState(null, '', location.pathname + location.search + hashFor(state.ui.tab, state.ui.overlay, state.ui.overlayParam));
+  if (!state.session.setup) history.replaceState(null, '', location.pathname + location.search + hashFor(state.ui.tab, state.ui.overlay, state.ui.overlayParam));
   // The gift: the first time his app opens after the logbook file is loaded, it starts wrapped.
   if (giftPending()) {
     state.ui.tab = 'today';

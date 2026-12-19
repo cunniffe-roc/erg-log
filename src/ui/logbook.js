@@ -75,8 +75,8 @@ export function logScreen() {
   }
   return html`${header(p, { title: 'Logbook' })}
     <div class="row-actions tight">
-      <button class="btn btn-quiet" data-act="add">${icon('add', { size: 20 })}Add workout</button>
-      ${state.demo ? html`<button class="btn btn-quiet" data-act="scan-start">${icon('scan', { size: 20 })}Try sample scan</button>` : ''}
+      <button class="btn btn-quiet" data-act="add">${icon('add', { size: 20 })}Log a piece</button>
+      <button class="btn btn-quiet" data-act="nav" data-tab="progress">${icon('progress', { size: 20 })}Progress</button>
     </div>
     <div class="chip-row scroll" role="radiogroup" aria-label="Filter by activity">
       ${FILTERS.map(

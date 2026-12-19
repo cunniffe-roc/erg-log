@@ -22,7 +22,7 @@ export const state = {
   persistent: true,
   privateFixture: null,
   profiles: {},
-  app: { activeProfile: 'pace', homeLayout: 'personal', motion: 'system', largeText: false },
+  app: { activeProfile: 'pace', motion: 'system', largeText: false },
   ui: {
     tab: 'today',
     overlay: null,
@@ -42,7 +42,7 @@ export const state = {
   replay: { player: null, id: null, summaryDismissed: false, intro: false },
   drafts: {},
   whatif: {},
-  session: { review: {}, lastEntry: null, undo: null, entryStartedAt: null, saveLock: false, recordPreview: null, scanState: {}, lastImport: null },
+  session: { review: {}, lastEntry: null, undo: null, entryStartedAt: null, saveLock: false, recordPreview: null, scanState: {}, lastImport: null, setup: null, monitorText: '' },
 };
 
 export function subscribe(fn) {
@@ -201,7 +201,6 @@ export async function boot({ params }) {
   state.persistent = !!storage() && !state.shot;
   if (state.demo) await bootDemo(params);
   else await bootApp(params);
-  if (params.get('layout')) state.app.homeLayout = params.get('layout') === 'chase' ? 'chase' : 'personal';
   if (params.get('motion')) state.app.motion = params.get('motion');
   if (params.get('target') === 'off') state.profiles[state.app.activeProfile].showTarget = false;
   state.ready = true;

@@ -3,22 +3,22 @@
 
 :root {
   /* Color */
-  --page: #020b13; /* quiet desktop background around the handset */
-  --bg: #051421; /* full-bleed canvas */
-  --water: #0b2436; /* water surface */
-  --water-deep: #082031;
-  --surface: #0d2a3e; /* sheets, inputs */
-  --surface-2: #123349;
+  --page: #010c12; /* quiet desktop background around the handset */
+  --bg: #03161d; /* full-bleed canvas */
+  --water: #0b3844; /* water surface */
+  --water-deep: #06252e;
+  --surface: #0c2931; /* sheets, inputs */
+  --surface-2: #12343e;
   --rule: rgba(169, 194, 210, 0.16);
   --rule-strong: rgba(169, 194, 210, 0.32);
-  --text: #f4faff;
-  --text-2: #a9c2d2;
-  --text-3: #86a3b5; /* still ≥ 4.5:1 on --bg */
-  --athlete: #49daff; /* the athlete, always */
-  --athlete-ink: #03202b; /* text on cyan */
-  --pearl: #e4ecf2; /* previous best / reference */
-  --target: #bef864; /* reserved for the goal */
-  --target-ink: #1a2a05;
+  --text: #fafbf4;
+  --text-2: #b5cacf;
+  --text-3: #97b2b8; /* still ≥ 4.5:1 on --bg */
+  --athlete: #deff68; /* the athlete, always */
+  --athlete-ink: #102309; /* text on lime */
+  --pearl: #b7d8f8; /* previous best / reference */
+  --target: #ffad73; /* reserved for the goal */
+  --target-ink: #301d12;
   --warn: #ffc979; /* uncertain digits, validation (always with text) */
   --glint: #cfe9f7;
 

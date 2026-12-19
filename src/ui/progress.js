@@ -130,7 +130,7 @@ export function progressScreen() {
           <p class="meta">No ${BENCHMARKS[key].label} tests yet</p>
           <h1 class="empty-title">Your first ${BENCHMARKS[key].label} test becomes the baseline.</h1>
           <p class="body-2">A second comparable test unlocks the trend line and where time moved.</p>
-          <div class="row-actions"><button class="btn btn-primary" data-act="add">${icon('add', { size: 20 })}Add workout</button></div>
+          <div class="row-actions"><button class="btn btn-primary" data-act="add">${icon('add', { size: 20 })}Log a piece</button></div>
         </section>`
       : html`
         <p class="prog-summary">${pm.summary}</p>

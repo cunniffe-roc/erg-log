@@ -33,9 +33,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 }
 /* Opened from the Home Screen: iOS leaves the status bar's height out of dvh, which would stop the
    app short of the bottom edge. vh is the whole screen there. */
-@media (display-mode: standalone) {
-  body { background: var(--bg); }
-  .device { height: 100vh; }
+@media (max-width: 599px), (max-height: 759px) {
+  html.installed body { background: var(--bg); }
+  html.installed .device { height: 100vh; }
 }
 @media (min-width: 600px) and (min-height: 760px) {
   body { display: grid; place-items: center; background: radial-gradient(1200px 800px at 50% 30%, #07182a, var(--page)); }
@@ -307,6 +307,8 @@ button { background: none; border: 0; padding: 0; cursor: pointer; }
 .review-q { display: block; color: var(--text-2); font-size: var(--fs-xs); margin-top: 2px; }
 
 .empty-hero { padding: 24px 0 8px; }
+.setup-steps { margin: 16px 0 22px; padding-left: 1.3em; color: var(--text-1, inherit); font-size: var(--fs-sm); line-height: 1.5; }
+.setup-steps li { margin: 8px 0; padding-left: 4px; }
 .empty-title { margin: 10px 0; font-size: var(--fs-xl); line-height: 1.2; letter-spacing: -0.02em; }
 
 /* ---------- Race ---------- */
@@ -593,6 +595,14 @@ html.kb .sheet-foot { padding-bottom: 12px; }
 }
 .input:focus { outline: none; border-color: var(--athlete); box-shadow: 0 0 0 3px rgba(73, 218, 255, 0.18); }
 .input.bad { border-color: var(--warn); }
+.mon-text { min-height: 104px; font-size: 16px; line-height: 1.45; }
+.mon-read { margin: 6px 0 0; padding: 12px 14px; border: 1px solid var(--rule-strong); border-radius: 14px; }
+.mon-read-time { margin: 0 0 8px; font-size: var(--fs-xl); font-weight: var(--fw-semi); letter-spacing: -0.02em; }
+.mon-read dl { margin: 0; display: grid; gap: 6px; }
+.mon-read dl > div { display: grid; grid-template-columns: 76px 1fr; gap: 10px; font-size: var(--fs-sm); }
+.mon-read dt { color: var(--text-2); }
+.mon-read dd { margin: 0; }
+.mon-ask { margin: 14px 0 0; font-weight: var(--fw-semi); }
 textarea.input { resize: vertical; min-height: 64px; }
 .input[type='date'] { color-scheme: dark; }
 .input-time { font-size: 2rem; font-weight: var(--fw-bold); letter-spacing: 0.02em; min-height: 60px; }
@@ -762,12 +772,12 @@ html.shot .rec-line { stroke-dashoffset: 0; }
 .op-meta { margin: 0; font-size: var(--fs-xs); color: var(--text-3); letter-spacing: 0.1em; text-transform: uppercase; }
 .op-skip { min-height: 36px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-semi); }
 .op-clock { margin: 6px var(--margin) 0; font-size: 56px; font-weight: var(--fw-bold); letter-spacing: var(--tracking-tight); line-height: 1; }
-.op-counter { min-height: 32px; margin: 8px var(--margin) 12px; font-size: 26px; font-weight: var(--fw-semi); color: var(--target); }
+.op-counter { min-height: 32px; margin: 8px var(--margin) 12px; font-size: 26px; font-weight: var(--fw-semi); color: var(--athlete); }
 .op-scene { position: relative; flex: none; }
 .op-lab { font-size: 12px; font-weight: 600; fill: var(--text-2); }
 .op-lab.l0 { fill: var(--athlete); }
 .op-lab.l1 { fill: var(--pearl); }
-.op-lab.l2 { fill: var(--target); }
+.op-lab.l2 { fill: var(--athlete); }
 .op-lane3 { fill: rgba(190, 248, 100, 0.08); opacity: 0; animation: op-in 900ms var(--ease) 2.2s forwards; }
 .op-words { padding: 18px var(--margin) 0; }
 .op-big { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-bold); }
@@ -775,3 +785,64 @@ html.shot .rec-line { stroke-dashoffset: 0; }
 .op-sign { margin: 14px 0 0; font-size: var(--fs-md); font-weight: var(--fw-semi); }
 .op-late { opacity: 0; animation: op-in 900ms var(--ease) 2.2s forwards; }
 .op-go { width: 100%; margin-top: 20px; }
+
+/* PACE on the water */
+.device { --paint:var(--athlete); }
+.sc-blade-athlete, .sc-rower-athlete { fill:var(--paint); }
+.tabbar { grid-template-columns:repeat(3,1fr); background:var(--bg); }
+.screen-today { display:flex; flex-direction:column; padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom)); }
+.lake { flex:1 0 auto; isolation:isolate; display:flex; flex-direction:column; margin:0 calc(-1 * var(--margin)); position:relative; overflow:hidden; padding:0 24px; }
+.lake .top { position:relative; background:transparent; padding-top:calc(10px + env(safe-area-inset-top)); min-height:calc(64px + env(safe-area-inset-top)); }
+.lake .club { display:none; }
+.lake .badge { font-weight:500; color:var(--text-2); background:none; border:0; padding:0 2px 0 4px; min-height:44px; }
+.paint { min-width:44px; min-height:44px; display:grid; place-items:center; }
+.water { position:absolute; z-index:-1; inset:12% 0 2%; background-size:cover; background-position:center;
+  -webkit-mask-image:linear-gradient(transparent, #0004 23%, #000 48%, #000 67%, transparent 96%);
+  mask-image:linear-gradient(transparent, #0004 23%, #000 48%, #000 67%, transparent 96%); }
+.best-block { margin-top:clamp(14px,4dvh,42px); text-align:center; }
+.best-kicker { color:var(--athlete); font-size:.79rem; font-weight:650; text-transform:uppercase; letter-spacing:.155em; }
+.best-time { font-size:clamp(68px,23vw,100px); font-weight:650; letter-spacing:-.045em; line-height:1.1; margin:7px 0 10px -.05em; }
+.best-time .num { font-variant-numeric:proportional-nums; font-feature-settings:normal; }
+.best-time .tenth { font-size:.82em; letter-spacing:-.047em; color:inherit; }
+.best-date, .lake-hint { font-size:.87rem; font-weight:450; letter-spacing:-.01em; line-height:1.5; color:#d6e4e5; text-align:center; }
+.best-delta:before { content:'·'; color:var(--text-2); margin:0 9px; }
+.regatta { position:relative; flex:1 0 202px; }
+.shell-art { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.lake-actions { display:grid; gap:12px; padding:0 0 23px; }
+.rewatch { display:flex; align-items:center; justify-content:center; gap:10px; min-height:48px; font-weight:570; font-size:1rem; }
+.rewatch .ic { color:var(--athlete); }
+.lake-add { min-height:56px; border-radius:17px; font-size:1.1rem; letter-spacing:-.02em; }
+.lake-hint { margin:16px 0; font-size:.82rem; color:var(--text-2); }
+.activity-line { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:0 0 12px; flex-wrap:wrap; }
+.lake-kind { display:inline-flex; gap:7px; align-items:center; min-height:44px; font-size:.94rem; font-weight:600; }
+@media (max-height:690px){
+  .lake .top {padding-top:env(safe-area-inset-top); min-height:calc(50px + env(safe-area-inset-top));}
+  .best-block {margin-top:6px;}
+  .best-time {font-size:clamp(65px,20vw,84px); margin:2px 0 4px;}
+  .regatta {flex-basis:145px;}
+  .lake-actions {gap:6px; padding-bottom:15px;}
+  .lake-add {min-height:50px;}
+}
+@media (max-width:350px) {
+  .sheet-action .ic { display:none; }
+  .lake {padding:0 16px;}
+  .best-date {font-size:.81rem;}
+}
+.best-kicker, .best-date { margin:0; }
+.regatta { pointer-events:none; }
+.screen-today .regatta svg { max-height:none; }
+.lake .top-left { flex-shrink:1; }
+.lake .top-right { gap:4px; }
+
+.op-scene, .race-scene, .record-scene { background-size:cover; background-position:center; }
+.op-scene .wt-a, .race-scene .wt-a, .record-scene .wt-a { stop-opacity:.94; }
+.op-scene .wt-b, .race-scene .wt-b, .record-scene .wt-b { stop-opacity:.63; }
+.op-scene .sc-glint, .race-scene .sc-glint, .record-scene .sc-glint { display:none; }
+.op-scene .sc-hull-athlete, .race-scene .sc-hull-athlete, .record-scene .sc-hull-athlete { fill:var(--text); }
+.op-scene .sc-rower-athlete, .race-scene .sc-rower-athlete, .record-scene .sc-rower-athlete { fill:var(--paint); }
+.op-scene .sc-hull-pearl, .race-scene .sc-hull-pearl { fill:#94b5d1; }
+.lake .badge::after { inset:0; }
+.sheet .field-head .btn-text.small { min-height:44px; }
+
+/* Room between Settings and the matchup button under it. */
+.race-row { margin-top:8px; }

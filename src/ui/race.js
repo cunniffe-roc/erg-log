@@ -10,7 +10,7 @@ import { rateAt } from '../domain/strokes.js';
 import { isRealTime, speedLabel } from '../domain/player.js';
 import { header, marker, sheet } from './common.js';
 import { icon } from './icons.js';
-import { boatsFor, laneLabels } from './today.js';
+import { boatsFor, laneLabels, lakeSurface } from './today.js';
 
 /** Live values for one frame. Used by the full render and by the animation loop. */
 export function raceFrame(rm, tMs) {
@@ -85,7 +85,7 @@ export function raceScreen() {
       <section class="empty-hero">
         <p class="meta">Nothing to replay yet</p>
         <h1 class="empty-title">Log a 2K or 500 m test to race it.</h1>
-        <div class="row-actions"><button class="btn btn-primary" data-act="add">${icon('add', { size: 20 })}Add workout</button></div>
+        <div class="row-actions"><button class="btn btn-primary" data-act="add">${icon('add', { size: 20 })}Log a piece</button></div>
       </section>`;
   }
   const pl = state.replay.player;
@@ -109,25 +109,12 @@ export function raceScreen() {
       ? html`<div class="mode-banner">${icon('speed', { size: 18 })}<span>Replaying the last ${finalSeg ? finalSeg.lengthM.toLocaleString('en-US') : ''} m · half speed</span>
           <button class="btn-text" data-act="full-race">Full race</button></div>`
       : ''}
-    <div class="scene race-scene" style="height:${fr.H}px" data-opaque="race">
+    <div class="scene race-scene" style="height:${fr.H}px;background-image:${lakeSurface()}" data-opaque="race">
       <svg id="race-svg" class="scene-svg" viewBox="0 0 ${fr.W} ${fr.H}" width="${fr.W}" height="${fr.H}" role="img" aria-label="Overhead replay of both boats">${raw(fr.markup)}</svg>
       <div class="ov-clock"><span id="race-clock" class="num">${fr.clock}</span><span class="ov-lbl">race clock</span></div>
       <div class="ov-lead" id="race-lead" aria-live="off">${fr.leadText}</div>
       ${laneLabels(rm, { rates: fr.rates })}
     </div>
-    <svg id="race-ov" class="overview" viewBox="0 0 ${fr.W} 24" width="${fr.W}" height="24" role="img" aria-label="Full-distance overview at true scale">${raw(fr.overview)}</svg>
-
-    <ol class="checkpoints" aria-label="Cumulative gap at each checkpoint">
-      ${rm.story.gaps.map((g) => {
-        const reached = t >= animTimeAt(rm.athlete, g.d) - 1;
-        const tone = g.gapMs == null ? 'unknown' : isLevel(g.gapMs) ? 'level' : g.gapMs < 0 ? 'ahead' : 'behind';
-        return html`<li><button class="${cx('cp', `cp-${tone}`, reached && 'reached', finalSeg && g.d === D && pl?.segment && 'hl')}" data-act="cp" data-d="${g.d}" aria-label="${fmtMeters(g.d)}: ${gapLabel(g.gapMs)}. Jump there.">
-          <span class="cp-d num">${g.d.toLocaleString('en-US')}</span>
-          <span class="cp-g">${g.gapMs == null ? 'not recorded' : isLevel(g.gapMs) ? 'level' : html`<span class="num">${fmtSec(g.gapMs)}</span> ${g.gapMs < 0 ? 'ahead' : 'behind'}`}</span>
-        </button></li>`;
-      })}
-    </ol>
-
     <div class="scrub-row">
       <label class="sr" for="scrub">Scrub the race</label>
       <input id="scrub" class="scrub" type="range" min="0" max="${Math.round(endMs)}" step="100" value="${Math.round(t)}" data-input="scrub" aria-valuetext="${fr.clock}" />
@@ -143,6 +130,21 @@ export function raceScreen() {
 
     ${showSummary ? finishSummary(rm, finalSeg) : ''}
 
+    <p class="lake-hint">${rm.oppTrack.kind === 'simulated' || rm.athlete.kind === 'simulated' ? 'Even pace where splits are missing. ' : ''}Positions between splits are estimates.</p>
+    ${!reduced ? html`<button class="btn btn-quiet wide" data-act="toggle-table" aria-expanded="${String(!!state.ui.raceTable)}">${icon('table', { size: 20 })}${state.ui.raceTable ? 'Hide race details' : 'Race details'}</button>` : ''}
+    ${state.ui.raceTable || reduced ? html`
+    <svg id="race-ov" class="overview" viewBox="0 0 ${fr.W} 24" width="${fr.W}" height="24" role="img" aria-label="Full-distance overview at true scale">${raw(fr.overview)}</svg>
+
+    <ol class="checkpoints" aria-label="Cumulative gap at each checkpoint">
+      ${rm.story.gaps.map((g) => {
+        const reached = t >= animTimeAt(rm.athlete, g.d) - 1;
+        const tone = g.gapMs == null ? 'unknown' : isLevel(g.gapMs) ? 'level' : g.gapMs < 0 ? 'ahead' : 'behind';
+        return html`<li><button class="${cx('cp', `cp-${tone}`, reached && 'reached', finalSeg && g.d === D && pl?.segment && 'hl')}" data-act="cp" data-d="${g.d}" aria-label="${fmtMeters(g.d)}: ${gapLabel(g.gapMs)}. Jump there.">
+          <span class="cp-d num">${g.d.toLocaleString('en-US')}</span>
+          <span class="cp-g">${g.gapMs == null ? 'not recorded' : isLevel(g.gapMs) ? 'level' : html`<span class="num">${fmtSec(g.gapMs)}</span> ${g.gapMs < 0 ? 'ahead' : 'behind'}`}</span>
+        </button></li>`;
+      })}
+    </ol>
     <p class="note">${icon('info', { size: 16 })}${rm.oppTrack.kind === 'simulated' || rm.athlete.kind === 'simulated'
       ? html`${rm.oppTrack.kind === 'simulated' ? `${rm.opp.short} is a constant-pace simulation.` : ''} ${rm.athlete.kind === 'simulated' ? 'Your splits were not recorded, so your boat moves at constant pace.' : ''} Positions between checkpoints are estimates.`
       : 'Positions between checkpoints are straight-line estimates.'}
@@ -151,9 +153,7 @@ export function raceScreen() {
         ? html` Splits add to ${fmtDuration(rm.athlete.precision.rawSumMs)}; the monitor shows ${fmtDuration(rm.test.durationMs)} (display rounding).`
         : ''}
       ${rm.athlete.precision?.material ? html` <strong>Splits don't add up to the total, so the replay uses the total only.</strong>` : ''}</p>
-
-    <button class="btn btn-quiet wide" data-act="toggle-table" aria-expanded="${String(state.ui.raceTable || reduced)}">${icon('table', { size: 20 })}${state.ui.raceTable || reduced ? 'Hide' : 'Show'} comparison table</button>
-    ${state.ui.raceTable || reduced ? raceTable(rm) : ''}`;
+    ${raceTable(rm)}` : ''}`;
 }
 
 function finishSummary(rm, finalSeg) {

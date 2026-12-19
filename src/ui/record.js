@@ -10,7 +10,7 @@ import { sceneMarkup } from './course.js';
 import { rateProfile } from '../domain/strokes.js';
 import { sheet } from './common.js';
 import { icon } from './icons.js';
-import { heroTime } from './today.js';
+import { heroTime, lakeSurface } from './today.js';
 
 /** Moment data for a saved workout, or a demo preview. */
 function momentFor(id) {
@@ -50,7 +50,7 @@ export function recordSheet(id) {
   const finishX = (W / 8.6) * 0.62 * 8.6;
   const b = BENCHMARKS[m.key];
   const body = html`<div class="record ${id === 'preview' ? 'is-preview' : ''}" data-key="rec-${id}-${state.ui.recordNonce || 0}">
-    <div class="record-scene" style="height:${H}px">
+    <div class="record-scene" style="height:${H}px;background-image:${lakeSurface()}">
       <svg class="scene-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${raw(sc.markup)}
         <path class="rec-line" d="M${finishX} 18V${H - 18}" pathLength="1"/>
       </svg>

@@ -19,6 +19,7 @@ import { fmtDuration, fmtSec, fmtDateShort } from '../domain/time.js';
 import { BENCHMARKS } from '../domain/model.js';
 import { openingModel, giftModel, sameRace, openingTimeline, openingAt, openingRealMs, openingStrokePhase } from '../domain/opening.js';
 import { sceneMarkup, strokePose, REST_POSE } from './course.js';
+import { lakeSurface } from './today.js';
 
 let run = null; // { mode: 'gift'|'original'|'replay', stage: 'wrap'|'play'|'done', t0, tl, om }
 let raf = 0;
@@ -110,7 +111,7 @@ export function openingMarkup(param) {
     </div>
     <p class="op-clock num" id="op-clock" aria-hidden="true">${fmtDuration(fr.st.clockMs)}</p>
     <p class="op-counter num" id="op-counter" aria-hidden="true">${fr.st.counterMs == null ? '' : `+${tenthsDown(fr.st.counterMs)} s`}</p>
-    <div class="op-scene" style="height:${fr.H}px">
+    <div class="op-scene" style="height:${fr.H}px;background-image:${lakeSurface()}">
       <svg id="op-svg" class="scene-svg" viewBox="0 0 ${fr.W} ${fr.H}" width="${fr.W}" height="${fr.H}" aria-hidden="true">${raw(fr.markup)}</svg>
     </div>
     <div class="op-words" aria-live="polite">

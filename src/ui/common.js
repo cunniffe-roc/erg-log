@@ -36,19 +36,14 @@ export function header(p, { title = null, right = null } = {}) {
 const TABS = [
   ['today', 'Today', 'today'],
   ['race', 'Race', 'race'],
-  ['add', 'Add', 'add'],
-  ['progress', 'Progress', 'progress'],
   ['log', 'Logbook', 'log'],
 ];
 
 export function tabbar(active) {
+  if (active === 'progress') active = 'log';
   return html`<nav class="tabbar" aria-label="Main">
     ${TABS.map(([key, label, ic]) =>
-      key === 'add'
-        ? html`<button class="tab tab-add" data-act="add" aria-label="Add workout">
-            <span class="add-pill">${icon('add', { size: 20 })}<span>Add</span></span>
-          </button>`
-        : html`<button class="${cx('tab', active === key && 'on')}" data-act="nav" data-tab="${key}" ${raw(active === key ? 'aria-current="page"' : '')}>
+      html`<button class="${cx('tab', active === key && 'on')}" data-act="nav" data-tab="${key}" ${raw(active === key ? 'aria-current="page"' : '')}>
             ${icon(ic, { size: 22 })}<span>${label}</span>
           </button>`,
     )}

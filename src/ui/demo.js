@@ -39,7 +39,6 @@ export function demoSheet() {
             )}
           </ul>`
       : html`<p class="note">${icon('info', { size: 16 })}Private profile: your PM5 result from the local fixture, plus anything you log here. Scenarios are for the fictional profile.</p>`}
-    ${row('Home layout', seg('homeLayout', [['personal', 'Personal first'], ['chase', 'Chase first']], state.app.homeLayout))}
     ${row('Motion', seg('motion', [['system', 'System'], ['full', 'Full'], ['reduced', 'Reduced']], state.app.motion))}
     ${row('Target', seg('showTarget', [['on', 'Shown'], ['off', 'Hidden']], p.showTarget ? 'on' : 'off'), p.targets?.['2k'] ? '' : 'No target set for this profile.')}
     ${row('Text size', seg('largeText', [['off', 'Default'], ['on', 'Large']], state.app.largeText ? 'on' : 'off'))}
@@ -103,7 +102,6 @@ export const demoActions = {
     }
     state.session = { review: {}, lastEntry: null, undo: null, entryStartedAt: null, saveLock: false, recordPreview: null, scanState: {} };
     state.ui.confirmReset = false;
-    state.app.homeLayout = 'personal';
     app.showToast('Demo data reset to the fixtures.');
     changed();
   },

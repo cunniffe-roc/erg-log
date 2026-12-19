@@ -6,6 +6,7 @@ import { KINDS, KIND_ORDER, BENCHMARKS, BENCHMARK_ORDER, newId, workoutTitle, is
 import { recordStatus, recordMomentFor, lastActivity, bestSentence, personalBest } from '../domain/metrics.js';
 import { parseTimeEntry, parseFields, fmtDuration, fmtPace, fmtSec, fmtDateRel, addDays, nowHHMM, paceFor } from '../domain/time.js';
 import { checkBenchmarkTime, checkSplits, checkDate, findDuplicate, findNearDuplicate, surprisinglyFast, SPLIT_PATTERNS } from '../domain/validate.js';
+import { withMonitorDetails } from '../domain/monitor.js';
 import { sheet } from './common.js';
 import { icon, KIND_ICON } from './icons.js';
 import { heroTime } from './today.js';
@@ -45,6 +46,7 @@ function blankDraft(p, template = null) {
     check: null, // 'exact' | 'near' | 'fast': what needs confirming before saving
     source: 'manual',
     scanId: null,
+    monitor: null, // what the monitor said, when the form was filled from it
   };
 }
 
@@ -53,7 +55,7 @@ function draft() {
 }
 
 function ensureDraft() {
-  if (!state.drafts[pid()]) state.drafts[pid()] = blankDraft(profile());
+  if (!state.drafts[pid()]) state.drafts[pid()] = blankDraft(profile(), {kind:'erg',mode:'test',protocol:state.ui.benchmark === '500' ? '500' : '2k'});
 }
 
 /** Draft from an existing workout (edit) or as a template with cleared results (repeat). */
@@ -176,6 +178,7 @@ function previewLine(d, p, ev) {
   if (d.kind !== 'erg') return null;
   if (!ev.timeMs) return null;
   const parts = [fmtDuration(ev.timeMs)];
+  if (d.mode === 'test' && !ev.errors.time && !ev.workout.date) return { text: `${parts[0]} · ${fmtPace((ev.timeMs * 500) / BENCHMARKS[d.protocol].distanceM)} /500 m`, cmp: null }; // no date yet: nothing to compare it with
   if (d.mode === 'test' && !ev.errors.time) {
     const b = BENCHMARKS[d.protocol];
     parts.push(`${fmtPace((ev.timeMs * 500) / b.distanceM)} /500 m`);
@@ -210,14 +213,17 @@ export function addSheet() {
   const dup = d.dupOf ? p.workouts.find((w) => w.id === d.dupOf) : null;
   const fast = d.check === 'fast' && ev.workout.kind === 'erg' && ev.workout.mode === 'test' ? surprisinglyFast(p.workouts, ev.workout, ev.workout.protocol, { ignoreId: d.editingId }) : null;
   const isTest = d.kind === 'erg' && d.mode === 'test';
-  const title = d.editingId ? 'Edit workout' : 'Add workout';
+  const title = d.editingId ? 'Edit workout' : 'Log a piece';
   const body = html`
-    <h3 class="h-sub first">Activity</h3>
+    <div class="activity-line">
+      <button class="lake-kind" data-act="f-activities" aria-expanded="${!!d.activities ? 'true':'false'}">${icon(KIND_ICON[d.kind],{size:20})}${KINDS[d.kind].label}${icon('down',{size:16})}</button>
+    </div>
+    ${d.activities ? html`
     <div class="kind-grid" role="radiogroup" aria-label="Activity">
       ${KIND_ORDER.map(
         (k) => html`<button class="${cx('kind-btn', d.kind === k && 'on')}" role="radio" aria-checked="${String(d.kind === k)}" data-act="f-kind" data-value="${k}">${icon(KIND_ICON[k], { size: 22 })}<span>${KINDS[k].label}</span></button>`,
       )}
-    </div>
+    </div>` : ''}
 
     ${d.kind === 'erg'
       ? html`
@@ -228,12 +234,12 @@ export function addSheet() {
         <div class="field">
           <div class="field-head">
             <label class="field-label" for="f-time">${d.mode === 'test' ? `${BENCHMARKS[d.protocol].label} time` : 'Time'}</label>
-            <button class="btn-text small" data-act="f-entry">${d.entry === 'digits' ? 'Use separate boxes' : 'Type digits instead'}</button>
+            <button class="btn-text small" data-act="f-entry">${d.entry === 'digits' ? 'Min / sec' : 'Type digits instead'}</button>
           </div>
           ${d.entry === 'digits'
             ? html`<input id="f-time" class="${cx('input', 'input-time', 'num', E.time && 'bad')}" inputmode="numeric" autocomplete="off" enterkeyhint="done"
                 placeholder="${d.mode === 'test' && d.protocol === '500' ? '01432' : '07389'}" value="${d.timeText}" data-input="f" data-field="timeText" data-enter="save"
-                aria-describedby="f-time-msg" ${raw(E.time ? 'aria-invalid="true"' : '')} data-autofocus />`
+                aria-describedby="f-time-msg" ${raw(E.time ? 'aria-invalid="true"' : '')} ${raw(d.monitor ? '' : 'data-autofocus')} />`
             : html`<div class="split-fields">
                 <label><span>min</span><input class="input num" inputmode="numeric" value="${d.fMin}" data-input="f" data-field="fMin" aria-label="Minutes" data-autofocus /></label>
                 <span class="colon">:</span>
@@ -245,7 +251,7 @@ export function addSheet() {
             ? fieldMsg('f-time-msg', E.time)
             : pv
               ? html`<p class="field-msg ok" id="f-time-msg"><span class="num">Reads as ${pv.text}</span>${pv.cmp ? html`<span class="pv-cmp">${pv.cmp}</span>` : ''}</p>`
-              : fieldMsg('f-time-msg', null, d.entry === 'digits' ? 'Type the digits: 07389 means 7:38.9' : 'Minutes, seconds and tenths')}
+              : fieldMsg('f-time-msg', null, d.entry === 'digits' ? '7389 becomes 7:38.9' : 'Minutes, seconds and tenths')}
         </div>
         ${d.mode === 'practice'
           ? html`<div class="field"><label class="field-label" for="f-dist">Distance (m, optional)</label>
@@ -270,19 +276,19 @@ export function addSheet() {
         </div>`
       : ''}
 
-    <h3 class="h-sub">When</h3>
+    <h3 class="h-sub">${d.dateChoice === 'choose' ? 'Choose the missing date' : 'When'}</h3>
     ${chips('dateChoice', [['today', 'Today'], ['yesterday', 'Yesterday'], ['pick', 'Earlier…']], d.dateChoice, { label: 'When' })}
     ${d.dateChoice === 'pick'
       ? html`<input class="${cx('input', E.date && 'bad')}" type="date" max="${state.today}" value="${d.date || ''}" data-input="f" data-field="date" aria-label="Workout date" aria-describedby="f-date-msg" />`
       : ''}
     ${E.date ? fieldMsg('f-date-msg', E.date) : d.dateChoice === 'pick' ? fieldMsg('f-date-msg', null, 'The day it was rowed. A late entry still counts as a new best if it is one.') : ''}
 
-    ${d.kind === 'erg' || d.kind === 'water'
+    ${d.more && (d.kind === 'erg' || d.kind === 'water')
       ? html`<h3 class="h-sub">Where</h3>
           ${chips('venue', [...(p.meta.venues || []).map((v) => [v, v]), ['', 'Not set']], d.venue || '', { label: 'Where' })}`
       : ''}
 
-    <button class="disclosure" data-act="f-more" aria-expanded="${String(d.more)}">${icon(d.more ? 'down' : 'chevron', { size: 18 })}${isTest ? 'Splits, effort and note' : 'Effort and note'}</button>
+    <button class="disclosure" data-act="f-more" aria-expanded="${String(d.more)}">${icon(d.more ? 'down' : 'chevron', { size: 18 })}${isTest ? 'Splits and other details' : 'More details'}</button>
     ${d.more
       ? html`<div class="more">
           ${isTest
@@ -302,7 +308,7 @@ export function addSheet() {
           <textarea id="f-note" class="input" rows="2" data-input="f" data-field="note">${d.note}</textarea>
         </div>`
       : ''}
-    ${d.source === 'scan' ? html`<p class="note">${icon('scan', { size: 16 })}Filled from a scan you confirmed. Check it, then save.</p>` : ''}
+    ${d.source === 'scan' ? html`<p class="note">${icon('scan', { size: 16 })}Filled in from the monitor. Check the date and the last digit, then save.</p>` : ''}
 `;
   const saveLabel = d.editingId ? 'Save changes' : isTest ? `Save ${BENCHMARKS[d.protocol].label} test` : 'Save';
   // Duplicate warning sits with the actions so it is always visible.
@@ -318,7 +324,7 @@ export function addSheet() {
     ? confirm(html`<strong>That would beat your best</strong> (<span class="num">${fmtDuration(fast.best.durationMs)}</span>) by <span class="num">${fmtSec(fast.gainMs)}</span> seconds. Check it was a full ${BENCHMARKS[ev.workout.protocol].long} and the digits are right.`)
     : html`<button class="btn btn-quiet" data-act="f-cancel">Cancel</button>
     <button class="btn btn-primary" data-act="save" ${raw(state.session.saveLock ? 'disabled' : '')}>${icon('check', { size: 18 })}${saveLabel}</button>`;
-  const action = d.editingId || !state.demo ? null : html`<button class="sheet-action" data-act="scan-start">${icon('scan', { size: 18 })}Try sample scan</button>`;
+  const action = !d.editingId && d.kind === 'erg' ? html`<button class="sheet-action" data-act="monitor-start">${icon('scan', { size: 18 })}From monitor</button>` : null;
   return sheet({ id: 'add', title, body, footer, action });
 }
 
@@ -373,8 +379,11 @@ export function resultSheet(id) {
     <div class="finish-rule" aria-hidden="true"><i></i></div>
     ${s ? html`<p class="cmp-primary">${s.text}</p>` : ''}
     ${w.kind === 'erg' && w.mode === 'practice' ? html`<p class="body-2">Practice piece: kept out of tests and records.</p>` : ''}
-    ${key && rs && rs.status === 'record' && personalBest(p.workouts, key)?.id !== w.id ? html`<p class="body-2">It was your best at the time. Your best now is <span class="num">${fmtDuration(personalBest(p.workouts, key).durationMs)}</span>.</p>` : ''}`;
+    ${key && personalBest(p.workouts, key)?.id !== w.id
+      ? html`<p class="body-2">${rs?.status === 'record' ? 'It was your best at the time. ' : ''}Today still shows your best, <span class="num">${fmtDuration(personalBest(p.workouts, key).durationMs)}</span>.</p>`
+      : ''}`;
   const footer = html`${key ? html`<button class="btn btn-quiet" data-act="replay-test" data-id="${w.id}">${icon('play', { size: 18 })}Replay</button>` : ''}
+    <button class="btn btn-quiet" data-act="see-entry" data-id="${w.id}">See it in Logbook</button>
     <button class="btn btn-primary" data-act="close">Done</button>`;
   return sheet({ id: 'result', title: 'Saved', body, footer });
 }
@@ -418,7 +427,7 @@ function save(force = false) {
     p.workouts = before.map((x) => (x.id === saved.id ? saved : x));
   } else {
     p.nextSeq = (p.nextSeq || 10000) + 1;
-    saved = { ...ev.workout, id: newId(pid()), seq: p.nextSeq, time: ev.workout.date === state.today ? nowHHMM() : null, source: d.source === 'scan' ? 'scan' : 'manual' };
+    saved = { ...withMonitorDetails(ev.workout, d.monitor), id: newId(pid()), seq: p.nextSeq, time: ev.workout.date === state.today ? nowHHMM() : null, source: d.source === 'scan' ? 'scan' : 'manual' };
     p.workouts = before.concat(saved);
   }
   // Record moment: confirmed new latest record only. Edits trigger only if they newly qualify.
@@ -447,7 +456,16 @@ function save(force = false) {
 export const formActions = {
   ensureDraft,
   actions: {
+    'f-activities': () => {
+      draft().activities = !draft().activities;
+      changed({ persist: false });
+    },
     'f-kind': (d) => {
+      if (draft().kind === d.value) {
+        draft().activities = false;
+        changed({persist:false});
+        return;
+      }
       const p = profile();
       const cur = draft();
       const tmpl = { kind: d.value, mode: 'test', protocol: '2k' };
@@ -464,7 +482,7 @@ export const formActions = {
       dr[d.name] = d.value;
       if (d.name === 'mode') dr.protocol = d.value === 'test' ? dr.protocol || '2k' : null;
       if (d.name === 'protocol') dr.splitPattern = '';
-      if (d.name === 'dateChoice' && d.value === 'pick' && !dr.date) dr.date = addDays(state.today, -1);
+      if (d.name === 'dateChoice' && d.value === 'pick' && !dr.date && !dr.monitor) dr.date = addDays(state.today, -1);
       if (d.name === 'venue') dr.venue = d.value || null;
       dr.dupOf = null;
       dr.check = null;
@@ -538,6 +556,20 @@ export const formActions = {
     },
   },
 };
+
+/** Prefill a draft from the monitor's own text. Where, effort and note already entered are kept. */
+export function draftFromMonitor(fields) {
+  const { venue, effort, note } = draft() || {};
+  const d = blankDraft(profile(), { kind: 'erg', mode: fields.mode, protocol: fields.protocol || fields.practiceType });
+  Object.assign(d, fields, { source: 'scan', venue: venue ?? null, effort: effort ?? null, note: note || '' });
+  // A date absent from the photo is a question, even when the default would be today.
+  if (!fields.monitor?.date) {
+    d.dateChoice = 'choose';
+    d.date = '';
+  }
+  if (fields.monitor?.distanceM) d.distText = String(fields.monitor.distanceM);
+  state.drafts[pid()] = d;
+}
 
 /** Prefill a draft from a confirmed scan. */
 export function draftFromScan(fields) {
