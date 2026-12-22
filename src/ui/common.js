@@ -34,13 +34,13 @@ export function header(p, { title = null, right = null } = {}) {
 }
 
 const TABS = [
-  ['today', 'Today', 'today'],
-  ['race', 'Race', 'race'],
-  ['log', 'Logbook', 'log'],
+  ['today', 'Home', 'home'],
+  ['log', 'My rows', 'log'],
+  ['progress', 'Progress', 'progress'],
 ];
 
 export function tabbar(active) {
-  if (active === 'progress') active = 'log';
+  if (active === 'race') active = state.ui.replayFrom || 'log';
   return html`<nav class="tabbar" aria-label="Main">
     ${TABS.map(([key, label, ic]) =>
       html`<button class="${cx('tab', active === key && 'on')}" data-act="nav" data-tab="${key}" ${raw(active === key ? 'aria-current="page"' : '')}>
@@ -72,6 +72,19 @@ export function toast(t) {
     <span>${t.text}</span>
     ${t.undo ? html`<button class="toast-btn" data-act="undo">${icon('undo', { size: 18 })}Undo</button>` : ''}
     <button class="icon-btn small" data-act="toast-close" aria-label="Dismiss">${icon('close', { size: 18 })}</button>
+  </div>`;
+}
+
+/** This phone refused a change. It stays until he tries again, keeps a copy, or lets it go. */
+export function saveAlert() {
+  if (!state.unsaved.length || state.ui.overlay === 'opening') return '';
+  return html`<div class="toast save-alert" role="alert" data-key="save-alert">
+    <p><strong>Couldn’t save on this phone.</strong> Nothing is lost. Try again, or keep a copy.</p>
+    <div class="save-alert-actions">
+      <button class="toast-btn" data-act="save-retry">${icon('restart', { size: 18 })}Retry</button>
+      <button class="toast-btn" data-act="save-copy">Keep a copy</button>
+      <button class="icon-btn small" data-act="save-dismiss" aria-label="Dismiss and don’t save">${icon('close', { size: 18 })}</button>
+    </div>
   </div>`;
 }
 

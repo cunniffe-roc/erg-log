@@ -1,27 +1,25 @@
 // Progress: the chase and the trajectory. Faster is up.
 import { html, raw, cx } from '../lib/html.js';
-import { state, profile, pid, changed } from '../state/store.js';
+import { state, profile, pid, changed, commit } from '../state/store.js';
 import { app } from '../state/app.js';
-import { progressModel } from '../state/selectors.js';
-import { BENCHMARKS, BENCHMARK_ORDER, benchmarkTests } from '../domain/model.js';
-import { recordStatus, fmtPct } from '../domain/metrics.js';
-import { fmtDuration, fmtPace, fmtSec, fmtDateShort, fmtDateLong, fmtDateRel, daysBetween, addDays, monthShort, parseISO, parseTimeEntry } from '../domain/time.js';
-import { scenarioLine, neededPerWeek, describeNeeded, WHATIF_RATES, WHATIF_WEEKS, splitToFinish, finishToSplit } from '../domain/whatif.js';
-import { header, sheet, marker } from './common.js';
+import { ledger, progressFor, when, rowCount, meters, testKey } from '../domain/rowing.js';
+import { timeFields, fieldValues } from './entry-fields.js';
+import { raceChoices } from '../domain/duel.js';
+import { checkBenchmarkTime } from '../domain/validate.js';
+import { BENCHMARKS, BENCHMARK_ORDER } from '../domain/model.js';
+import { recordStatus } from '../domain/metrics.js';
+import { fmtDuration, fmtPace, fmtSec, fmtDateShort, fmtDateLong, fmtDateRel, daysBetween, addDays, monthShort, parseISO, parseFields } from '../domain/time.js';
+import { header, sheet } from './common.js';
 import { icon } from './icons.js';
 
 const f = (n) => Math.round(n * 10) / 10;
 
 function benchToggle(key) {
-  return html`<div class="seg" role="radiogroup" aria-label="Benchmark">
+  return html`<div class="seg" role="radiogroup" aria-label="Test distance">
     ${BENCHMARK_ORDER.map((k) => BENCHMARKS[k]).map(
       (b) => html`<button class="${cx('seg-btn', b.key === key && 'on')}" role="radio" aria-checked="${String(b.key === key)}" data-act="bench" data-value="${b.key}">${b.label}</button>`,
     )}
   </div>`;
-}
-
-function wi() {
-  return (state.whatif[pid()] ||= { rate: 1, weeks: 4, show: false, splitMs: null, finishText: '', goalDate: '', dirty: false });
 }
 
 /** Chart: dated tests, optional fixed goal line, optional dashed What-if line. */
@@ -113,244 +111,116 @@ export function chartSVG(pm, { W, H = 230, selectedId = null, scenario = null, t
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${tests.length} ${BENCHMARKS[pm.key].label} results over time; faster is higher.">${out.join('')}</svg>`;
 }
 
+// Start with the whole log. Keep times, bests, goals and replays tied to one distance.
 export function progressScreen() {
-  const p = profile();
-  const key = state.ui.benchmark;
-  const pm = progressModel(p, key);
-  const hasTarget = !!p.targets?.[key];
-  const sel = state.ui.progressPoint[pid()] && pm.tests.find((t) => t.id === state.ui.progressPoint[pid()]) ? state.ui.progressPoint[pid()] : pm.latest?.id;
-  const w = wi();
-  const scenario = w.show && pm.latest ? scenarioLine(pm.latest, w.rate * 1000, w.weeks) : null;
-  const W = state.ui.sceneW - 40;
-  const earlier = key === '2k' ? p.confirmed?.earlier2k : null;
-  return html`${header(p, { title: 'Progress' })}
+  const p=profile(), book=ledger(p.workouts);
+  const key=state.ui.benchmark, label=BENCHMARKS[key].label;
+  const {best,tests,gain,first,latest}=progressFor(p.workouts,key);
+  const goal=p.showTarget ? p.targets?.[key]?.ms : null;
+  const met=best && goal && best.durationMs<=goal;
+  const options=raceChoices(p.workouts,latest);
+  const showList=state.ui.testList===key;
+  return html`${header(p,{title:'Progress'})}
+    <section class="distance-story">
+      <span class="tiny-title">My rowing so far</span>
+      <p class="distance-value num">${book.totalM ? meters(book.totalM) : rowCount(book.count)}</p>
+      <p class="distance-caption">${book.totalM ? rowCount(book.count) : 'Every row you save counts here.'}
+        ${book.waterM && book.ergM ? ` · ${meters(book.ergM)} on the erg · ${meters(book.waterM)} on water` : ''}
+        ${book.missingDistance && book.totalM ? ' · Only logged meters included' : ''}
+      </p>
+    </section>
+    <h2 class="my-section">My tests</h2>
     ${benchToggle(key)}
-    ${!pm.tests.length
-      ? html`<section class="empty-hero">
-          <p class="meta">No ${BENCHMARKS[key].label} tests yet</p>
-          <h1 class="empty-title">Your first ${BENCHMARKS[key].label} test becomes the baseline.</h1>
-          <p class="body-2">A second comparable test unlocks the trend line and where time moved.</p>
-          <div class="row-actions"><button class="btn btn-primary" data-act="add">${icon('add', { size: 20 })}Log a piece</button></div>
-        </section>`
-      : html`
-        <p class="prog-summary">${pm.summary}</p>
-        <dl class="trio">
-          <div><dt>First</dt><dd class="num">${fmtDuration(pm.first.durationMs)}</dd><span>${fmtDateShort(pm.first.date)}</span></div>
-          <div><dt>Latest</dt><dd class="num">${fmtDuration(pm.latest.durationMs)}</dd><span>${fmtDateRel(pm.latest.date, state.today)}</span></div>
-          <div><dt>Best</dt><dd class="num best">${fmtDuration(pm.best.durationMs)}</dd><span>${fmtDateRel(pm.best.date, state.today)}</span></div>
-        </dl>
-        <div class="chart-wrap">${raw(chartSVG(pm, { W, selectedId: sel, scenario, targetMs: pm.target?.ms ?? null }))}</div>
-        ${scenario
-          ? html`<p class="whatif-note">${marker('whatif')}What if: ${w.rate} s/week for ${w.weeks} weeks reaches ${fmtDuration(scenario.endMs)}. An assumption, not a prediction.
-              <button class="btn-text" data-act="wi-hide">Hide</button></p>`
-          : ''}
-        ${selectedDetail(pm, sel)}
-        ${earlier ? html`<p class="note">${icon('info', { size: 16 })}Earlier 2K you confirmed: <span class="num">${fmtDuration(earlier.totalMs)}</span> (date unknown, so it's not on the chart). Latest is ${fmtSec(earlier.totalMs - pm.latest.durationMs)} s ${earlier.totalMs > pm.latest.durationMs ? 'faster' : 'slower'}.</p>` : ''}
-        ${targetBlock(p, key, pm, hasTarget)}
-        <details class="a11y-list">
-          <summary>All ${pm.tests.length} results as a list</summary>
-          <ol class="test-list">
-            ${pm.tests
-              .slice()
-              .reverse()
-              .map((t) => {
-                const rs = recordStatus(pm.tests, key, t.id);
-                return html`<li><button class="${cx('tl-row', t.id === sel && 'on')}" data-act="point" data-id="${t.id}">
-                  <span>${fmtDateLong(t.date)}</span><span class="num">${fmtDuration(t.durationMs)}</span>
-                  <span class="tl-delta">${listDelta(rs, t.id === pm.best.id && pm.tests.length > 1)}</span>
-                </button></li>`;
-              })}
-          </ol>
-        </details>`}`;
+    ${best ? html`<section class="progress-best">
+      <p class="tiny-title">My best ${label}</p>
+      <button class="big-best num" data-act="open" data-overlay="detail" data-param="${best.id}" aria-label="View best ${label} in ${fmtDuration(best.durationMs)}">${fmtDuration(best.durationMs)}</button>
+      <p class="record-date">${when(best.date,state.today)}</p>
+      <p class="gain-copy">${gain>0 ? html`<strong>${fmtSec(gain)} seconds faster</strong> than my first ${label} in PACE.`
+        : tests.length===1 ? `My first ${label} in PACE.` : `${tests.length} tests saved since ${fmtDateShort(first.date)}.`}</p>
+      ${options.canRace ? html`<button class="btn btn-quiet watch-best" data-act="replay-test" data-id="${latest.id}">
+        ${icon('play',{size:17})}${options.even?'See even pace':'Watch my latest race'}</button>` :
+        html`<p class="plain-hint">Save another ${label} test to race this one.</p>`}
+    </section>` : html`<div class="progress-empty">
+      <p>My first ${label} test will go here.</p>
+      <button class="btn-text" data-act="add" data-test="${key}">${icon('add',{size:18})} Add a ${label} test</button>
+    </div>`}
+    <button class="prog-line" data-act="goal-open">
+      ${icon('target',{size:21})}<span>${goal?`My ${label} goal`:`Set a ${label} goal`}</span>
+      ${goal ? html`<strong class="num">${met?'Reached · ':''}${fmtDuration(goal)}</strong>` : ''}
+      ${icon('chevron',{size:17})}
+    </button>
+    ${tests.length>1 ? html`<button class="prog-line" data-act="test-list" aria-expanded="${String(showList)}">
+      ${icon('progress',{size:21})}<span>${showList?'Hide test history':`See all ${tests.length} tests`}</span>${icon(showList?'down':'chevron',{size:17})}</button>
+      ${showList ? html`<div class="my-trend">
+        ${tests.length>=3 ? html`<p class="plain-hint">Faster times are higher.</p>
+          ${raw(chartSVG({tests,key},{W:Math.max(248,state.ui.sceneW-48),H:184,compact:true}))}` : ''}
+        ${tests.slice().reverse().map(t=>html`<button class="prog-line" data-act="open" data-overlay="detail" data-param="${t.id}">
+          <span>${when(t.date,state.today)}</span><strong class="num">${fmtDuration(t.durationMs)}</strong>${icon('chevron',{size:16})}</button>`)}
+        </div>` : ''}` : ''}`;
 }
 
-/** List wording: "best" goes on his current best only. */
-function listDelta(rs, isBest) {
-  const plain =
-    rs.status === 'baseline' ? 'first logged here' : rs.status === 'record' ? `${fmtSec(rs.deltaMs)} s faster than before` : rs.status === 'tie' ? 'level with the best before it' : `${fmtSec(rs.deltaMs)} s off the best before it`;
-  if (!isBest) return plain;
-  return rs.status === 'record' ? `best · ${fmtSec(rs.deltaMs)} s faster` : `best · ${plain}`;
+const goalDraft=()=>{
+  const key=state.ui.benchmark;
+  if (state.session.goal?.key!==key)
+    state.session.goal={key,...fieldValues(profile().targets?.[key]?.ms)};
+  return state.session.goal;
+};
+export function goalSheet() {
+  const g=goalDraft(), name=BENCHMARKS[g.key].label;
+  const current=profile().targets?.[g.key]?.ms;
+  const value=parseFields(g.fMin,g.fSec,g.fTenth);
+  return sheet({id:'goal',title:`My ${name} goal`,body:html`
+    <p class="plain-hint">Pick a finish time. You can change it whenever you like.</p>
+    ${timeFields(g,{title:'My time',name:'goal',error:g.error})}
+    ${current ? html`<button class="btn-text" data-act="clear-goal">Remove goal</button>` : ''}`,
+    footer:html`<button class="btn btn-primary" data-act="save-goal">Save goal${value.ok ? ` · ${fmtDuration(value.ms)}` : ''}</button>`});
+}
+/** Set or remove one goal. The sheet stays open until it is stored. */
+function setGoal(key,ms) {
+  const open=state.ui.overlay==='goal';
+  const ok=commit(p=>{
+    const {[key]:old,...rest}=p.targets || {};
+    p.targets=ms==null ? rest : {...p.targets,[key]:{...old,ms,revised:!!old && (old.ms!==ms || !!old.revised)}};
+    if(ms!=null) p.showTarget=true;
+  },{key:`goal:${key}`,retry:()=>setGoal(key,ms)});
+  if(ok && open) app.closeOverlay();
+  changed({persist:false});
 }
 
-function selectedDetail(pm, id) {
-  const t = pm.tests.find((x) => x.id === id);
-  if (!t) return '';
-  const rs = recordStatus(pm.tests, pm.key, t.id);
-  return html`<div class="sel-detail">
-    <div><span class="meta">${fmtDateLong(t.date)}</span>
-      <p class="sel-line"><span class="num">${fmtDuration(t.durationMs)}</span> · <span class="num">${fmtPace(t.durationMs * 500 / t.distanceM)}</span> /500 m</p>
-      <p class="body-2">${rs.status === 'baseline' ? `First ${BENCHMARKS[pm.key].label} logged here.` : rs.status === 'record' ? `${fmtSec(rs.deltaMs)} s faster than the best before it.` : rs.status === 'tie' ? 'Level with the best before it.' : `${fmtSec(rs.deltaMs)} s off the best before it (${fmtDuration(rs.prev.durationMs)}).`}</p>
-    </div>
-    <button class="btn btn-quiet" data-act="replay-test" data-id="${t.id}">${icon('play', { size: 18 })}Replay</button>
-  </div>`;
-}
-
-function targetBlock(p, key, pm, hasTarget) {
-  if (!hasTarget) {
-    return html`<section class="target-block">
-      <h2 class="h-sec">Private target</h2>
-      <p class="body-2">Optional. A time you want to chase, kept on this device. You can hide it any time.</p>
-      <button class="btn btn-quiet" data-act="whatif-open">${icon('target', { size: 20 })}Set a target · What if?</button>
-    </section>`;
-  }
-  if (!p.showTarget) {
-    return html`<section class="target-block">
-      <h2 class="h-sec">Private target</h2>
-      <p class="body-2">Hidden. Your results and records are unchanged.</p>
-      <div class="row-actions"><button class="btn btn-quiet" data-act="target-show">${icon('target', { size: 20 })}Show target</button>
-      <button class="btn btn-quiet" data-act="whatif-open">What if?</button></div>
-    </section>`;
-  }
-  const tp = pm.tp;
-  let line;
-  if (!tp || tp.state === 'no-tests') line = 'No tests yet.';
-  else if (tp.state === 'beaten') line = html`Target beaten by <strong class="num">${fmtSec(-tp.currentGapMs)} s</strong>.`;
-  else if (tp.state === 'met') line = 'Right on the target.';
-  else if (tp.closedPct != null)
-    line = html`Gap fell from <span class="num">${fmtSec(tp.startGapMs)}</span> to <span class="num">${fmtSec(tp.currentGapMs)}</span> seconds: <strong class="num">${fmtPct(tp.closedPct)}</strong> closed ${tp.revised ? "against today's target" : 'against the same fixed target'}.`;
-  else if (tp.startedUnder) line = html`Your first test was already at or under this target. <span class="num">${fmtSec(tp.currentGapMs)}</span> s to go now.`;
-  else if (tp.widened) line = html`<span class="num">${fmtSec(tp.currentGapMs)}</span> s to go; the gap is wider than at your first test.`;
-  else line = html`<span class="num">${fmtSec(tp.currentGapMs)}</span> seconds to go.`;
-  return html`<section class="target-block">
-    <h2 class="h-sec">${marker('target')}Target <span class="num">${fmtDuration(tp.targetMs)}</span>${tp.revised ? html` <span class="h-note">today's target</span>` : ''}</h2>
-    <p class="body">${line}</p>
-    ${tp.state === 'chasing' ? html`<p class="body-2">That is <span class="num">${fmtSec(tp.remainingPer500Ms)}</span> s per 500 m on average.</p>` : ''}
-    <div class="row-actions">
-      <button class="btn btn-quiet" data-act="whatif-open">${icon('target', { size: 20 })}Edit target · What if?</button>
-      <button class="btn btn-quiet" data-act="target-hide">${icon('eyeoff', { size: 20 })}Hide target</button>
-    </div>
-  </section>`;
-}
-
-// ---------- What if sheet ----------
-
-export function whatifSheet() {
-  const p = profile();
-  const key = state.ui.benchmark;
-  const b = BENCHMARKS[key];
-  const pm = progressModel({ ...p, showTarget: true }, key);
-  const w = wi();
-  const saved = p.targets?.[key]?.ms ?? null;
-  const fallback = saved ?? (pm.latest ? Math.round((pm.latest.durationMs * 0.97) / 100) * 100 : key === '2k' ? 450000 : 100000);
-  const draftFinish = w.splitMs != null ? splitToFinish(w.splitMs, b.distanceM) : fallback;
-  const draftSplit = finishToSplit(draftFinish, b.distanceM);
-  const parsed = w.finishText ? parseTimeEntry(w.finishText) : null;
-  const finishErr = parsed && !parsed.ok ? parsed.error : parsed && (parsed.ms < b.minMs || parsed.ms > b.maxMs) ? `Pick a ${b.label} time between ${fmtDuration(b.minMs, { tenths: false })} and ${fmtDuration(b.maxMs, { tenths: false })}` : null;
-  const need = pm.latest && w.goalDate ? neededPerWeek({ currentMs: pm.latest.durationMs, targetMs: draftFinish, goalDate: w.goalDate, today: state.today }) : null;
-  const scenario = pm.latest ? scenarioLine(pm.latest, w.rate * 1000, w.weeks) : null;
-  const W = state.ui.sceneW - 40;
-  const splitMin = key === '2k' ? 95000 : 80000;
-  const splitMax = key === '2k' ? 135000 : 130000;
-  const body = html`
-    ${pm.tests.length ? html`<div class="chart-wrap small">${raw(chartSVG(pm, { W, H: 170, scenario, targetMs: draftFinish, compact: true }))}</div>` : ''}
-    <p class="legend">${marker('athlete')}Your tests ${marker('target')}Target (draft) ${marker('whatif')}What if</p>
-
-    <h3 class="h-sub">Target for ${b.label}</h3>
-    <div class="target-pair" aria-live="polite">
-      <div><span class="meta">Split</span><span class="num big">${fmtPace(draftSplit)}</span><span class="unit">/500 m</span></div>
-      <div><span class="meta">Finish</span><span class="num big lime">${fmtDuration(draftFinish)}</span></div>
-    </div>
-    <label class="field-label" for="wi-split">Drag the target split</label>
-    <input id="wi-split" class="range" type="range" min="${splitMin}" max="${splitMax}" step="100" value="${Math.round(draftSplit / 100) * 100}" data-input="wi-split" aria-valuetext="${fmtPace(draftSplit)} per 500 m, finish ${fmtDuration(draftFinish)}" />
-    <label class="field-label" for="wi-finish">Or type a finish time</label>
-    <input id="wi-finish" class="input" inputmode="numeric" autocomplete="off" placeholder="${key === '2k' ? '07280 = 7:28.0' : '01400 = 1:40.0'}" value="${w.finishText}" data-input="wi-finish" aria-describedby="wi-finish-msg" />
-    <p class="field-msg ${finishErr ? 'err' : ''}" id="wi-finish-msg">${finishErr || (parsed?.ok ? `Reads as ${parsed.text}` : 'Digits: 07280 means 7:28.0')}</p>
-
-    <label class="field-label" for="wi-date">Goal date (optional)</label>
-    <input id="wi-date" class="input" type="date" min="${addDays(state.today, 1)}" value="${w.goalDate}" data-input="wi-date" aria-describedby="wi-date-msg" />
-    <p class="field-msg ${need && !need.ok ? 'err' : ''}" id="wi-date-msg">${need ? describeNeeded(need) : pm.latest ? `From your latest ${fmtDuration(pm.latest.durationMs)}: the average change needed per week.` : 'Log a test first to calculate this.'}</p>
-
-    <h3 class="h-sub">What if</h3>
-    <p class="body-2">An assumption you choose, drawn as a dashed line. It is not a prediction.</p>
-    <div class="seg" role="radiogroup" aria-label="Improvement per week">
-      ${WHATIF_RATES.map((r) => html`<button class="${cx('seg-btn', w.rate === r && 'on')}" role="radio" aria-checked="${String(w.rate === r)}" data-act="wi-rate" data-value="${r}">${r} s/week</button>`)}
-    </div>
-    <div class="seg" role="radiogroup" aria-label="Weeks">
-      ${WHATIF_WEEKS.map((k) => html`<button class="${cx('seg-btn', w.weeks === k && 'on')}" role="radio" aria-checked="${String(w.weeks === k)}" data-act="wi-weeks" data-value="${k}">${k} weeks</button>`)}
-    </div>
-    ${scenario ? html`<p class="body">${marker('whatif')}After ${w.weeks} weeks at ${w.rate} s/week: <strong class="num">${fmtDuration(scenario.endMs)}</strong>${w.rate === 0 ? ' (no change)' : ''}.</p>` : ''}
-    <label class="check"><input type="checkbox" data-change="wi-show" ${raw(w.show ? 'checked' : '')}/> Show the What if line on Progress</label>
-    <p class="note">${icon('info', { size: 16 })}Nothing here changes a result or a record. The target only changes when you tap Apply.</p>`;
-  const footer = html`<button class="btn btn-quiet" data-act="close">Cancel</button>
-    <button class="btn btn-primary" data-act="wi-apply" ${raw(finishErr ? 'disabled' : '')}>Apply target ${fmtDuration(draftFinish)}</button>`;
-  return sheet({ id: 'whatif', title: 'Target · What if?', body, footer });
-}
-
-export const progressActions = {
-  bench: (d) => {
-    state.ui.benchmark = d.value;
-    changed({ persist: false });
+export const progressActions={
+  bench:({value})=>{
+    if (!BENCHMARKS[value]) return;
+    state.ui.benchmark=value; state.ui.testList=null;
+    changed({persist:false});
   },
-  point: (d) => {
-    state.ui.progressPoint[pid()] = d.id;
-    changed({ persist: false });
+  'test-list':()=>{
+    state.ui.testList=state.ui.testList===state.ui.benchmark?null:state.ui.benchmark;
+    changed({persist:false});
   },
-  'replay-test': (d) => {
-    state.ui.selectedTestId[pid()] = d.id;
-    state.ui.opponentId[pid()] = null;
-    app.navigate('race', null, null, { replace: !!state.ui.overlay });
+  'replay-test':({id})=>{
+    const w=profile().workouts.find(w=>w.id===id);
+    if (!w || !testKey(w) || !raceChoices(profile().workouts,w).canRace) return;
+    state.ui.benchmark=w.protocol;
+    state.ui.selectedTestId[pid()]=id;
+    state.ui.opponentId[pid()]=null;
+    state.ui.replayFrom=state.ui.tab==='race'?'log':state.ui.tab;
+    state.ui.raceTable=false;
+    state.replay.id=null;
+    app.navigate('race',null,null,{replace:!!state.ui.overlay});
+    app.startReplay();
   },
-  'target-hide': () => {
-    profile().showTarget = false;
-    app.showToast('Target hidden. Your results are unchanged.');
-    changed();
+  'goal-open':()=>{state.session.goal=null;app.openOverlay('goal');},
+  'input:goal':el=>{
+    const g=goalDraft();
+    g[el.dataset.field]=el.value; g.error=null;
+    changed({persist:false});
   },
-  'target-show': () => {
-    profile().showTarget = true;
-    changed();
-  },
-  'whatif-open': () => {
-    const w = wi();
-    w.splitMs = null;
-    w.finishText = '';
-    app.openOverlay('whatif');
-  },
-  'wi-rate': (d) => {
-    wi().rate = +d.value;
-    changed({ persist: false });
-  },
-  'wi-weeks': (d) => {
-    wi().weeks = +d.value;
-    changed({ persist: false });
-  },
-  'wi-hide': () => {
-    wi().show = false;
-    changed({ persist: false });
-  },
-  'input:wi-split': (el) => {
-    const w = wi();
-    w.splitMs = +el.value;
-    w.finishText = '';
-    changed({ persist: false });
-  },
-  'input:wi-finish': (el) => {
-    const w = wi();
-    w.finishText = el.value;
-    const p = parseTimeEntry(el.value);
-    const b = BENCHMARKS[state.ui.benchmark];
-    if (p.ok && p.ms >= b.minMs && p.ms <= b.maxMs) w.splitMs = finishToSplit(p.ms, b.distanceM);
-    changed({ persist: false });
-  },
-  'input:wi-date': (el) => {
-    wi().goalDate = el.value;
-    changed({ persist: false });
-  },
-  'change:wi-show': (el) => {
-    wi().show = el.checked;
-    changed({ persist: false });
-  },
-  'wi-apply': () => {
-    const p = profile();
-    const key = state.ui.benchmark;
-    const b = BENCHMARKS[key];
-    const w = wi();
-    const prev = p.targets?.[key]?.ms ?? null;
-    const ms = w.splitMs != null ? splitToFinish(w.splitMs, b.distanceM) : prev ?? null;
-    if (!ms) return app.closeOverlay();
-    p.targets = { ...(p.targets || {}), [key]: { ms, revised: prev != null && prev !== ms ? true : !!p.targets?.[key]?.revised, goalDate: w.goalDate || null } };
-    p.showTarget = true;
-    app.closeOverlay();
-    app.showToast(`Target set to ${fmtDuration(ms)}. Results and records unchanged.`);
-    changed();
+  'clear-goal':()=>setGoal(goalDraft().key,null),
+  'save-goal':()=>{
+    const g=goalDraft();
+    const v=parseFields(g.fMin,g.fSec,g.fTenth);
+    g.error=v.ok ? checkBenchmarkTime(g.key,v.ms) : v.error || 'Enter your goal time.';
+    if(g.error){changed({persist:false});return;}
+    setGoal(g.key,v.ms);
   },
 };

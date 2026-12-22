@@ -19,19 +19,21 @@ export function setupScreen() {
   </section>`;
 }
 
-/** Load the link's results. Returns false when they can't be read, and then nothing has changed. */
+/** Load the link's results, or change nothing when they can't be read or saved. Returns what happened. */
 export function loadSetup(text) {
-  const r = importLogbookText(text);
+  const r = importLogbookText(text, { retry: () => useHere(text) });
   state.session.setup = null;
   if (r.ok) state.session.lastImport = r;
-  return r.ok;
+  return r;
+}
+
+function useHere(text) {
+  const r = loadSetup(text);
+  changed({ persist: false });
+  if (r.ok && giftPending()) app.openOverlay('opening', 'gift');
+  else if (!r.ok && !r.unsaved) app.showToast("The results in this link couldn't be read.");
 }
 
 export const setupActions = {
-  'setup-here': () => {
-    const ok = loadSetup(state.session.setup);
-    changed({ persist: ok });
-    if (!ok) app.showToast("The results in this link couldn't be read.");
-    else if (giftPending()) app.openOverlay('opening', 'gift');
-  },
+  'setup-here': () => useHere(state.session.setup),
 };

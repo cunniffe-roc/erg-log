@@ -36,24 +36,24 @@ export function monitorSheet() {
   const test = r && BENCHMARKS[formFromReading(r, { today: state.today, patterns: SPLIT_PATTERNS }).protocol];
   const canPaste = !!navigator.clipboard?.readText;
   const body = html`
-    <p class="body-2" id="mon-help">Use a finished result from Memory for the date and splits.</p>
-    <label class="field-label" for="mon-text">Text on the monitor</label>
+    <p class="body-2" id="mon-help">Open the finished row in Memory on your rowing machine.</p>
+    <label class="field-label" for="mon-text">Result text</label>
     <textarea id="mon-text" class="${cx('input', 'mon-text', 'num')}" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
-      placeholder="Tap twice → AutoFill → Scan Text" data-input="mon" aria-describedby="mon-help">${t}</textarea>
+      placeholder="Paste the text from your monitor" data-input="mon" aria-describedby="mon-help">${t}</textarea>
     <div class="row-actions tight">
       ${state.demo && !t ? html`<button class="btn btn-quiet" data-act="mon-example">Try an example</button>` : ''}
-      ${canPaste ? html`<button class="btn btn-quiet" data-act="mon-paste">Paste from a photo</button>` : ''}
+      ${canPaste ? html`<button class="btn btn-quiet" data-act="mon-paste">Paste text</button>` : ''}
       ${t ? html`<button class="btn-text" data-act="mon-clear">Clear</button>` : ''}
     </div>
     ${r
-      ? html`${reading(r)}<p class="mon-ask" id="mon-ask">${test ? `Was this a finished ${test.long} test?` : 'Only use it if the piece was finished.'}</p>`
+      ? html`${reading(r)}<p class="mon-ask" id="mon-ask">${test ? `Was this a finished ${test.long} test?` : 'Was this a finished row?'}</p>`
       : t.trim()
-        ? html`<p class="field-msg err" role="status">No clear finish. Try the result in Memory, or go back and type the time.</p>`
-        : html`<p class="note">Or select the numbers in Photos, copy them and paste here.</p>`}`;
+        ? html`<p class="field-msg err" role="status">I couldn’t read a finished row. Try Memory, or go back and type it in.</p>`
+        : html`<p class="note">You can also use Take a photo or Choose a photo in Add a row.</p>`}`;
   const footer = html`<button class="btn btn-quiet" data-act="mon-back">Back</button>
     ${test ? html`<button class="btn btn-quiet" data-act="mon-use" data-mode="practice">Practice</button>` : ''}
-    <button class="btn btn-primary" data-act="mon-use" data-mode="test" ${raw(r ? '' : 'disabled')}>${test ? `Yes, a ${test.label} test` : r ? 'Yes, it was finished' : 'Fill in the form'}</button>`;
-  return sheet({ id: 'monitor', title: 'From the monitor', body, footer });
+    <button class="btn btn-primary" data-act="mon-use" data-mode="test" ${raw(r ? '' : 'disabled')}>${test ? `Yes, a ${test.label} test` : r ? 'Yes, finished' : 'Continue'}</button>`;
+  return sheet({ id: 'monitor', title: 'Paste text', body, footer });
 }
 
 const setText = (t) => {

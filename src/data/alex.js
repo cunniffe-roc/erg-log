@@ -40,7 +40,11 @@ const BASE_500 = [
   [17, 103.2, 35],
 ];
 
+/** What the demo opens on: a test day with two different earlier boats to race, and notes on all three. */
+export const DEMO_SCENARIO = 'raceday';
+
 export const SCENARIOS = {
+  raceday: { label: 'Race day', note: 'Today 7:42.0. Best before it 7:46.0, last 7:52.0, with notes.' },
   default: { label: 'Default breakthrough', note: 'Latest 7:42.0 beats 7:46.0 after trailing at halfway.' },
   slower: { label: 'Slower day', note: 'Latest 7:49.0, slower than the 7:46.0 best.' },
   first: { label: 'First test', note: 'A single 2K: baseline only.' },
@@ -53,6 +57,7 @@ export const SCENARIOS = {
 function tests2k(scenario) {
   const t = BASE_2K.map((r) => r.slice());
   const last = t.length - 1;
+  if (scenario === 'raceday') t.splice(last, 0, [5, 472, [116, 117, 121, 118], 29, [30, 29, 28, 30]]);
   if (scenario === 'slower') t[last] = [0, 469, [113, 118, 121, 117], 30, [31, 29, 28, 31]];
   if (scenario === 'beaten') t[last] = [0, 442, [110, 111, 113, 108], 31, [32, 31, 30, 34]];
   if (scenario === 'tie') t[last] = [0, 466, [115, 117, 118, 116], 30, [30, 29, 29, 31]];
@@ -60,6 +65,12 @@ function tests2k(scenario) {
   if (scenario === 'first') return [t[last]];
   return t;
 }
+
+const RACEDAY_NOTES = {
+  0: 'Settled in after the start. My last 500 felt strong.',
+  5: 'Tried a longer stroke. Lost my rhythm in the middle.',
+  11: 'I pushed the first 500. The third was toughest.',
+};
 
 // Small deterministic PRNG so the seed looks the same every load.
 function rng(seed) {
@@ -110,6 +121,7 @@ export function alexWorkouts(scenario = 'default', today, now = new Date()) {
         spm,
         venue: 'Training center',
         effort: 9,
+        ...(scenario === 'raceday' && RACEDAY_NOTES[ago] ? { note: RACEDAY_NOTES[ago] } : {}),
       });
       continue;
     }

@@ -15,9 +15,9 @@ function hash(n) {
   return (x >>> 0) / 4294967296;
 }
 
-export function lanes(H, { top = 44, bottom = 44, count = 2 } = {}) {
+export function lanes(H, { top = 44, bottom = 44, count = 2, labelPx = 0 } = {}) {
   const lh = (H - top - bottom) / count;
-  const centers = Array.from({ length: count }, (_, i) => top + lh * (i + 0.5));
+  const centers = Array.from({ length: count }, (_, i) => top + lh * (i + 0.5) + labelPx / 2); // labelPx: room kept for words along the top of each lane
   const bounds = Array.from({ length: count + 1 }, (_, i) => top + lh * i);
   return { top, lh, centers, bounds, bottomY: top + count * lh };
 }
@@ -74,8 +74,9 @@ export function poseFor(track, dM, tMs, perVisible = 1) {
 /**
  * Single scull, overhead. Bow at x (px). tone: athlete | pearl | target | ghost.
  * Oars pivot on the rigger pins; the sculler slides and leans with the stroke.
+ * mark: a shape on the foredeck (see deckMark), so a boat can be told apart without its color.
  */
-export function shell(x, y, s, tone, pose = REST_POSE) {
+export function shell(x, y, s, tone, pose = REST_POSE, mark = null) {
   const L = SHELL_M * s;
   const hw = Math.max(2.4, 0.3 * s);
   const cx = x - 0.56 * L; // cockpit
@@ -113,12 +114,27 @@ export function shell(x, y, s, tone, pose = REST_POSE) {
   const deck = `M${f(x)} ${f(y)} L${f(cx + 1.1 * s)} ${f(y)}`; // bow ridge line
   return `<g class="sc-shell sc-${tone}">
     <path class="sc-hull sc-hull-${tone}" d="${hull}"/>
-    <path class="sc-ridge" d="${deck}"/>
+    <path class="sc-ridge" d="${deck}"/>${mark ? deckMark(mark, x - 0.24 * L, y, Math.max(3, 0.42 * s)) : ''}
     <ellipse class="sc-cockpit" cx="${f(pinX + 0.1 * s)}" cy="${f(y)}" rx="${f(Math.max(3, 0.85 * s))}" ry="${f(hw * 0.78)}"/>
     ${rig.join('')}${oars.join('')}${arms.join('')}
     <ellipse class="sc-rower sc-rower-${tone}" cx="${f(bodyX)}" cy="${f(y)}" rx="${f(Math.max(1.6, 0.22 * s))}" ry="${f(Math.max(2.6, 0.4 * s))}"/>
     <circle class="sc-head" cx="${f(headX)}" cy="${f(y)}" r="${f(Math.max(1.3, 0.16 * s))}"/>
   </g>`;
+}
+
+/** A star for his best, two bars for his last, an arrow for this row. The same shapes sit beside the words. */
+export function deckMark(mark, x, y, r) {
+  if (mark === 'best') {
+    const pts = Array.from({ length: 10 }, (_, i) => {
+      const a = (Math.PI * i) / 5, k = i % 2 ? r * 0.45 : r;
+      return `${f(x + Math.cos(a) * k)},${f(y + Math.sin(a) * k)}`;
+    });
+    return `<polygon class="deck-mark" points="${pts.join(' ')}"/>`;
+  }
+  if (mark === 'self') return `<path class="deck-mark" d="M${f(x + r)} ${f(y)}L${f(x - r * 0.7)} ${f(y - r * 0.85)}V${f(y + r * 0.85)}Z"/>`;
+  const w = r * 0.5;
+  const bar = (dx) => `<rect class="deck-mark" x="${f(x + dx)}" y="${f(y - r * 0.85)}" width="${f(w)}" height="${f(r * 1.7)}"/>`;
+  return mark === 'last' ? bar(-r * 0.8) + bar(r * 0.3) : `<circle class="deck-mark" cx="${f(x)}" cy="${f(y)}" r="${f(r * 0.75)}"/>`;
 }
 
 function wake(xStern, y, s, tone, strength, W, id) {
@@ -146,14 +162,16 @@ function defs(id, tones) {
 
 /**
  * Scene markup for an SVG of W × H pixels at race time tMs.
- * opts.boats: [{track, tone, lane, pose?}] — lane 0 is the top lane; pose overrides the computed one.
+ * opts.boats: [{track, tone, lane, pose?, mark?}] — lane 0 is the top lane; pose overrides the computed one.
+ * opts.linked: two lanes showing one and the same race, tied together on the water.
+ * opts.paceLine: { d, lane }, an even pace drawn as a line because no boat rowed it.
  */
-export function sceneMarkup({ W, H, tMs, boats, distanceM, id = 'sc', laneOpts, highlight = null, markers = true, labels = true, cameraOverride = null, perVisible = null }) {
+export function sceneMarkup({ W, H, tMs, boats, distanceM, id = 'sc', laneOpts, highlight = null, highlightLane = 0, linked = null, paceLine = null, baseSpanM = undefined, markers = true, labels = true, cameraOverride = null, perVisible = null }) {
   // One N for every boat, so their rhythms keep their true ratio. Default: replay speed.
   const n = perVisible ?? strokesPerVisibleStroke(totalStrokes(boats[0].track.rate));
   const L = lanes(H, laneOpts);
   const ds = boats.map((b) => distanceAt(b.track, tMs));
-  const cam = cameraOverride || cameraFor(ds[0], ds[1] ?? ds[0], { widthPx: W });
+  const cam = cameraOverride || cameraFor(Math.max(...ds), Math.min(...ds), { widthPx: W, baseSpanM });
   const s = cam.scale;
   const leftM = cam.leftM;
   const rightM = leftM + W / s;
@@ -180,7 +198,7 @@ export function sceneMarkup({ W, H, tMs, boats, distanceM, id = 'sc', laneOpts, 
   if (highlight) {
     const x0 = Math.max(-2, cam.x(highlight.fromM));
     const x1 = Math.min(W + 2, cam.x(highlight.toM));
-    if (x1 > x0) out.push(`<rect class="sc-band" x="${f(x0)}" y="${f(L.bounds[0])}" width="${f(x1 - x0)}" height="${f(L.lh)}"/>`);
+    if (x1 > x0) out.push(`<rect class="sc-band" x="${f(x0)}" y="${f(L.bounds[highlightLane])}" width="${f(x1 - x0)}" height="${f(L.lh)}"/>`);
   }
 
   // Lane buoys every 10 m on each lane line.
@@ -215,6 +233,15 @@ export function sceneMarkup({ W, H, tMs, boats, distanceM, id = 'sc', laneOpts, 
     if (markers && labels) out.push(`<text class="sc-mark major" x="${f(fx)}" y="${f(L.bottomY + 22)}" text-anchor="middle">${distanceM.toLocaleString('en-US')} m</text>`);
   }
 
+  if (paceLine) {
+    const x = cam.x(paceLine.d);
+    out.push(`<path class="sc-pace" d="M${f(x)} ${f(L.bounds[paceLine.lane] + 4)}V${f(L.bounds[paceLine.lane + 1] - 2)}"/>`);
+  }
+  if (linked) {
+    const x = cam.x(ds[linked[0]]) - SHELL_M * s * 0.5;
+    out.push(`<path class="sc-link" d="M${f(x)} ${f(L.centers[linked[0]])}V${f(L.centers[linked[1]])}"/>`);
+  }
+
   // Wakes, then shells.
   boats.forEach((b, i) => {
     const y = L.centers[b.lane];
@@ -225,7 +252,7 @@ export function sceneMarkup({ W, H, tMs, boats, distanceM, id = 'sc', laneOpts, 
     out.push(wake(cam.x(d) - SHELL_M * s, y, s, b.tone, strength, W, id));
   });
   boats.forEach((b, i) => {
-    out.push(shell(cam.x(ds[i]), L.centers[b.lane], s, b.tone, b.pose ?? poseFor(b.track, ds[i], tMs, n)));
+    out.push(shell(cam.x(ds[i]), L.centers[b.lane], s, b.tone, b.pose ?? poseFor(b.track, ds[i], tMs, n), b.mark));
   });
 
   return { markup: out.join(''), cam, ds, lanes: L };
@@ -238,7 +265,7 @@ export function overviewMarkup({ W, distanceM, ds, tones, checkpoints = [] }) {
   const x = (m) => pad + (m / distanceM) * w;
   const ticks = checkpoints.map((d) => `<path class="ov-tick" d="M${f(x(d))} 7v10"/>`).join('');
   const dots = ds
-    .map((d, i) => `<circle class="ov-dot ov-${tones[i]}" cx="${f(x(d))}" cy="${i === 0 ? 9 : 15}" r="3.4"/>`)
+    .map((d, i) => `<circle class="ov-dot ov-${tones[i]}" cx="${f(x(d))}" cy="${ds.length > 2 ? 6 + i * 6 : i === 0 ? 9 : 15}" r="3.4"/>`)
     .reverse()
     .join('');
   return `<path class="ov-track" d="M${pad} 12H${W - pad}"/>${ticks}<path class="ov-finish" d="M${f(x(distanceM))} 4v16"/>${dots}`;

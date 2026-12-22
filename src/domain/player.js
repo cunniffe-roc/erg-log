@@ -27,6 +27,11 @@ export function createPlayer({ endMs, rate, startMs = 0, speed = 1 }) {
 /** Advance by real elapsed ms. Stops at the end and marks finished. */
 export function tick(p, dtRealMs) {
   if (!p.playing) return p;
+  const wait = p.segment?.waitMs || 0;
+  if (wait > 0) {
+    const left = { ...p, segment: { ...p.segment, waitMs: Math.max(0, wait - dtRealMs) } };
+    return dtRealMs > wait ? tick(left, dtRealMs - wait) : left;
+  }
   const segEnd = p.segment ? p.segment.toMs : p.endMs;
   const t = Math.min(segEnd, p.t + dtRealMs * raceRate(p));
   const done = t >= segEnd;
@@ -36,7 +41,7 @@ export function tick(p, dtRealMs) {
 /** Play from where we are; from the start if we were at the end. */
 export function play(p) {
   const segEnd = p.segment ? p.segment.toMs : p.endMs;
-  if (p.t >= segEnd) return { ...p, t: p.segment ? p.segment.fromMs : 0, playing: true, finished: false };
+  if (p.t >= segEnd) return p.segment ? playSegment(p, p.segment.fromMs, segEnd, p.segment.slow, p.segment) : { ...p, t: 0, playing: true, finished: false };
   return { ...p, playing: true };
 }
 
@@ -58,7 +63,7 @@ export function setSpeed(p, speed) {
   return { ...p, speed };
 }
 
-/** Play only a slice (e.g. the final 500) at a slower rate. */
-export function playSegment(p, fromMs, toMs = p.endMs, slow = 0.5) {
-  return { ...p, t: fromMs, playing: true, finished: false, segment: { fromMs, toMs, slow } };
+/** Play only a slice (e.g. the final 500) at a slower rate. `holdMs`: real time the boats wait still at its start. */
+export function playSegment(p, fromMs, toMs = p.endMs, slow = 0.5, about = {}) {
+  return { ...p, t: fromMs, playing: true, finished: false, segment: { ...about, fromMs, toMs, slow, waitMs: about.holdMs || 0 } };
 }

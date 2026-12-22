@@ -120,12 +120,17 @@ export function trackForOpponent(o) {
 }
 
 /** Race comparison for a selected test and opponent. */
+/** What the older boat is called when both tests are from the same day. */
+export const EARLIER = 'Earlier';
+
 export function raceModel(profile, key, testId, opponentId) {
   const tests = benchmarkTests(profile.workouts, key);
   const test = tests.find((t) => t.id === testId) || tests[tests.length - 1] || null;
   if (!test) return null;
   const opps = opponentsFor(profile, key, test);
-  const opp = opps.find((o) => o.id === opponentId) || opps.find((o) => o.id === defaultOpponentId(profile, key, test)) || opps[0];
+  const chosen = opps.find((o) => o.id === opponentId) || opps.find((o) => o.id === defaultOpponentId(profile, key, test)) || opps[0];
+  // Two tests on one day can't both go by their date.
+  const opp = chosen?.workout?.date === test.date ? { ...chosen, short: EARLIER } : chosen;
   const athleteBase = trackFromWorkout(test, { role: 'athlete', label: 'You' });
   const oppBase = trackForOpponent(opp);
   const strokes = strokesFor(test, athleteBase, opp, oppBase);
@@ -134,6 +139,37 @@ export function raceModel(profile, key, testId, opponentId) {
   const story = raceStory(athlete, oppTrack, { oppIsReference: opp.reference });
   const segs = segments(test);
   return { key, test, opp, opps, athlete, oppTrack, story, segs, strokes, rankCaption: finishRankCaption(test) };
+}
+
+/**
+ * Who is in which lane, top to bottom: his best, his last test at this distance, then the row he opened.
+ * The places never move. One race that is both best and last is drawn in both lanes from the same recording and
+ * marked `same`; a comparison that doesn't exist leaves its lane empty. An earlier test he picks himself races
+ * alone in the lane above. Everything comes from tests at this distance saved before the one he opened.
+ */
+export function raceLanes(profile, rm, choices, picked = null) {
+  const { test, key } = rm;
+  const lane = (role, w) => {
+    if (!w) return { role, workout: null };
+    const base = trackFromWorkout(w, { role: 'opponent' });
+    const strokes = strokesFor(test, rm.athlete, { workout: w }, base);
+    const track = { ...base, rate: strokes.opp };
+    return { role, workout: w, track, story: raceStory(rm.athlete, track), ownRate: !!strokes.opp && !strokes.oppBorrowed };
+  };
+  const pb = personalBest(profile.workouts, key);
+  const best = lane('best', choices.best);
+  const last = choices.same ? { ...best, role: 'last', same: true } : lane('last', choices.last);
+  const rivals = picked ? [lane('picked', choices.earlier.find((w) => w.id === picked))] : [best, last];
+  const net = choices.best ? test.durationMs - choices.best.durationMs : null;
+  return {
+    rivals,
+    picked: !!picked,
+    /** Is the best before this row still his best today? */
+    bestNow: !!choices.best && pb?.durationMs === choices.best.durationMs,
+    laterBest: pb && pb.id !== test.id && pb.durationMs < Math.min(test.durationMs, choices.best?.durationMs ?? Infinity) ? pb : null,
+    result: net == null ? 'first' : net === 0 ? 'ties' : net > 0 ? null : pb?.id === test.id ? 'new-best' : 'best-then',
+    endMs: Math.max(rm.athlete.finishMs, rm.oppTrack.finishMs, ...rivals.filter((r) => r.workout).map((r) => r.track.finishMs)),
+  };
 }
 
 /**

@@ -69,9 +69,9 @@ export function checkDate(date, today) {
 }
 
 /** A test within this much of one already saved for the same day is probably a re-entry. */
-export const NEAR_DUPLICATE_MS = 2000;
+export const NEAR_DUPLICATE_MS = 1000;
 
-/** Same day, same test, a different time within 2.0 s: ask before saving (a 0.1 s typo, say). */
+/** Same day, same test, a different time within 1.0 s: ask before saving (a 0.1 s typo, say). */
 export function findNearDuplicate(workouts, c, { ignoreId = null } = {}) {
   if (c.kind !== 'erg' || c.mode !== 'test' || !Number.isFinite(c.durationMs)) return null;
   return (
@@ -100,7 +100,7 @@ export function surprisinglyFast(workouts, c, key, { ignoreId = null } = {}) {
   return gainMs > best.durationMs * SURPRISE_SHARE ? { best, gainMs } : null;
 }
 
-/** Likely duplicate by date, protocol, result and venue. */
+/** Likely duplicate by date, protocol, distance, result and venue. Two known distances that differ are two rows. */
 export function findDuplicate(workouts, candidate, { ignoreId = null } = {}) {
   return (
     workouts.find((w) => {
@@ -108,11 +108,45 @@ export function findDuplicate(workouts, candidate, { ignoreId = null } = {}) {
       if (w.date !== candidate.date || w.kind !== candidate.kind) return false;
       if (candidate.kind === 'erg') {
         if (w.protocol !== candidate.protocol || w.mode !== candidate.mode) return false;
-        if (w.durationMs !== candidate.durationMs) return false;
+        if ((w.durationMs ?? null) !== (candidate.durationMs ?? null)) return false;
+        if (w.distanceM && candidate.distanceM && w.distanceM !== candidate.distanceM) return false;
         if (w.venue && candidate.venue && w.venue !== candidate.venue) return false;
         return true;
       }
       return w.durationMs === candidate.durationMs && (w.distanceM ?? null) === (candidate.distanceM ?? null);
     }) || null
   );
+}
+
+/** His words are never dropped: two different notes about one row become one note. */
+export function joinNotes(a, b) {
+  const [x, y] = [a, b].map((t) => String(t ?? '').trim());
+  if (!y || x === y || x.split('\n').includes(y)) return x || null;
+  return x ? `${x}\n${y}` : y;
+}
+
+/**
+ * "Replace this row": the newer reading of a row already saved. It stays the same row (id, order, date,
+ * time of day, notes). Splits survive only while they still add up to the new time, and a stroke rate only
+ * with the result or the splits it was recorded with.
+ */
+export function replaceRow(old, next) {
+  const sameResult = old.durationMs === next.durationMs && old.distanceM === next.distanceM;
+  const out = { ...old, ...next, id: old.id, seq: old.seq, date: old.date, time: old.time ?? null };
+  out.note = joinNotes(old.note, next.note);
+  out.venue = next.venue ?? old.venue ?? null;
+  out.effort = next.effort ?? old.effort ?? null;
+  if (!next.splits?.length) {
+    const kept = { ...out, splits: old.splits };
+    out.splits = old.splits?.length && precisionCheck(kept) && !precisionCheck(kept).material ? old.splits : null;
+  }
+  if (!next.displayed) {
+    if (sameResult && old.displayed) out.displayed = old.displayed;
+    else delete out.displayed;
+  }
+  out.source = next.source === 'scan' ? 'scan' : old.source === 'pm5' && !sameResult ? 'pm5-edited' : old.source;
+  const rate = next.spm ?? (sameResult || (out.splits && out.splits === old.splits) ? old.spm : undefined);
+  if (rate == null) delete out.spm;
+  else out.spm = rate;
+  return out;
 }

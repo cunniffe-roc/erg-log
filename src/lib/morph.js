@@ -86,7 +86,7 @@ function syncValue(from, to) {
     from.checked = to.hasAttribute('checked');
     return;
   }
-  if (busy) return;
+  if (busy || type === "file") return;
   if (from.nodeName === 'SELECT') {
     const sel = to.querySelector('option[selected]');
     if (sel) from.value = sel.getAttribute('value') ?? sel.textContent;

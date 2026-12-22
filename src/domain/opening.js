@@ -45,6 +45,10 @@ export function giftModel(profile) {
   return { key: best.protocol, best, prev, gapMs: prev.durationMs - best.durationMs };
 }
 
+/** The personal note that came with a gift, as paragraphs. The words live in his logbook file, never in the app. */
+export const openingNote = (o) =>
+  [o?.note ?? []].flat().flatMap((x) => (typeof x === 'string' ? x.split(/\n+/) : [])).map((x) => x.trim()).filter(Boolean);
+
 export const sameRace = (a, b) => !!a && !!b && a.best.id === b.best.id && a.prev.id === b.prev.id;
 
 /** Timeline: where the fast part starts, how long each part takes in real time, the gap in meters. */

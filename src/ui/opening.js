@@ -2,6 +2,8 @@
 // the first time the app opens after the logbook file is loaded. Original mode plays that same race again
 // at any time; replay mode plays his best as it stands now. Both start straight away.
 //
+//  0. If the gift came with a personal note, it is the first thing inside the wrapping. From there he goes
+//     straight into the app, or watches the race below first. Either way the gift is then opened for good.
 //  1. The last split of his best against the result it beat, about eight times real speed.
 //  2. He crosses: the clock holds at his time and everything drops to real speed.
 //  3. The other boat is still rowing. A counter climbs, in real seconds, to his margin.
@@ -13,15 +15,16 @@
 // even when frames drop.
 
 import { html, raw, cx } from '../lib/html.js';
-import { state, profile, changed } from '../state/store.js';
+import { state, profile, changed, commit } from '../state/store.js';
 import { app } from '../state/app.js';
 import { fmtDuration, fmtSec, fmtDateShort } from '../domain/time.js';
 import { BENCHMARKS } from '../domain/model.js';
-import { openingModel, giftModel, sameRace, openingTimeline, openingAt, openingRealMs, openingStrokePhase } from '../domain/opening.js';
+import { openingModel, giftModel, openingNote, sameRace, openingTimeline, openingAt, openingRealMs, openingStrokePhase } from '../domain/opening.js';
 import { sceneMarkup, strokePose, REST_POSE } from './course.js';
 import { lakeSurface } from './today.js';
+import { icon } from './icons.js';
 
-let run = null; // { mode: 'gift'|'original'|'replay', stage: 'wrap'|'play'|'done', t0, tl, om }
+let run = null; // { mode: 'gift'|'original'|'replay', stage: 'wrap'|'note'|'play'|'done', t0, tl, om }
 let raf = 0;
 
 const now = () => performance.now();
@@ -30,15 +33,16 @@ const tenthsDown = (ms) => (Math.floor(ms / 100 + 1e-9) / 10).toFixed(1);
 
 /** Is the one-time gift waiting to be opened? */
 export function giftPending(p = profile()) {
-  return !state.demo && !!p?.opening && !p.openingSeen && !!giftModel(p);
+  return !state.demo && !!p?.opening && !p.openingSeen && (!!giftModel(p) || openingNote(p.opening).length > 0);
 }
 
 function ensureRun(mode) {
   const p = profile();
   const om = mode === 'replay' ? openingModel(p) : giftModel(p);
-  if (!om) return null;
-  if (!run || run.mode !== mode || !sameRace(run.om, om)) {
-    run = { mode, stage: mode === 'gift' ? 'wrap' : 'play', t0: null, om, tl: openingTimeline(om) };
+  // A note can stand on its own: without two results there is simply no race to watch after it.
+  if (!om && !(mode === 'gift' && openingNote(p.opening).length)) return null;
+  if (!run || run.mode !== mode || !(om ? sameRace(run.om, om) : !run.om)) {
+    run = { mode, stage: mode === 'gift' ? 'wrap' : 'play', t0: null, om, tl: om && openingTimeline(om) };
   }
   return run;
 }
@@ -88,9 +92,7 @@ export function openingMarkup(param) {
   const r = ensureRun(param === 'gift' || param === 'original' ? param : 'replay');
   if (!r) return html`<section class="opening" role="dialog" aria-label="Opening"><p class="body-2">Nothing to replay yet.</p><button class="btn btn-quiet" data-act="opening-close">Close</button></section>`;
   const p = profile();
-  const o = (sameRace(r.om, giftModel(p)) && p.opening) || {};
-  const secs = fmtSec(r.om.gapMs);
-  const label = BENCHMARKS[r.om.key].label;
+  const o = ((r.mode === 'gift' || sameRace(r.om, giftModel(p))) && p.opening) || {};
 
   if (r.stage === 'wrap') {
     const who = o.for || p.meta.displayName || '';
@@ -102,6 +104,18 @@ export function openingMarkup(param) {
     </button>`;
   }
 
+  if (r.stage === 'note') {
+    return html`<section class="opening opening-note" role="dialog" aria-modal="true" aria-label="${o.for ? `A note for ${o.for}` : 'A note for you'}">
+      <div class="op-note" tabindex="-1">${openingNote(o).map((text) => html`<p>${text}</p>`)}</div>
+      <div class="op-note-go">
+        <button class="btn btn-primary" data-act="opening-home">Open PACE</button>
+        ${r.om ? html`<button class="btn-text" data-act="opening-race">${icon('play', { size: 18 })}Watch your best finish first</button>` : ''}
+      </div>
+    </section>`;
+  }
+
+  const secs = fmtSec(r.om.gapMs);
+  const label = BENCHMARKS[r.om.key].label;
   const fr = frame(r);
   const done = r.stage === 'done';
   return html`<section class="${cx('opening', done && 'is-done')}" role="dialog" aria-label="The ${secs} seconds">
@@ -147,10 +161,13 @@ function finish() {
   stopLoop();
   const p = profile();
   if (run.mode === 'gift' && p && !p.openingSeen) {
-    p.openingSeen = true;
-    changed(); // saved: the gift opens once
-  } else changed({ persist: false });
+    openedGift(); // saved: the gift opens once
+  }
+  changed({ persist: false });
 }
+
+/** If this can't be saved it waits quietly until the gift is closed. Unsaved, it would only open once more. */
+const openedGift = () => commit((p) => { p.openingSeen = true; }, { key: 'gift', retry: openedGift });
 
 function loop() {
   raf = 0;
@@ -185,8 +202,20 @@ export function syncOpening() {
 export const openingActions = {
   'opening-start': () => {
     if (!run) return;
-    run.stage = 'play';
+    run.stage = openingNote(profile().opening).length ? 'note' : 'play';
     run.t0 = null;
+    changed({ persist: false });
+    if (run.stage === 'note') globalThis.requestAnimationFrame?.(() => document.querySelector('.op-note')?.focus({ preventScroll: true }));
+  },
+  // The note is read: into the app, and the next launch goes straight there.
+  'opening-home': () => {
+    if (run?.stage !== 'note') return;
+    openedGift();
+    app.closeOverlay();
+  },
+  'opening-race': () => {
+    if (run?.stage !== 'note' || !run.om) return;
+    run.stage = 'play';
     changed({ persist: false });
   },
   'opening-skip': () => {

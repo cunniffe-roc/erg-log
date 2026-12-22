@@ -1,19 +1,22 @@
 // Boot, routing, rendering, the replay loop and every user action.
 import { html, raw } from './lib/html.js';
 import { morph, markLiveInput } from './lib/morph.js';
-import { state, boot, changed, subscribe, profile, pid, loadScenario, resetProfileUi, freshProfile, clearStorage, refreshToday } from './state/store.js';
-import { raceModel, defaultOpponentId } from './state/selectors.js';
+import { state, boot, changed, subscribe, profile, pid, refreshToday, undoLast } from './state/store.js';
+import { raceModel, raceLanes } from './state/selectors.js';
+import { stopAtMark } from './domain/checkpoints.js';
 import { benchmarkTests, BENCHMARKS } from './domain/model.js';
-import { latestTest } from './domain/metrics.js';
-import { animTimeAt, raceEndMs, raceMsPerRealMs } from './domain/replay.js';
-import { createPlayer, tick, play, pause, restart, seek, setSpeed, playSegment, SPEEDS } from './domain/player.js';
-import { tabbar, toast } from './ui/common.js';
+import { raceChoices, raceOpponentId, advanceRace } from './domain/duel.js';
+import { whereItChanged, sectionTimes } from './domain/change.js';
+import { animTimeAt, raceMsPerRealMs } from './domain/replay.js';
+import { createPlayer, play, pause, restart, seek, setSpeed, playSegment, SPEEDS } from './domain/player.js';
+import { tabbar, toast, saveAlert } from './ui/common.js';
 import { todayScreen, BLADES, blade } from './ui/today.js';
 import { raceScreen, raceFrame, matchupSheet } from './ui/race.js';
 import { cardSheet, splitsSheet } from './ui/card.js';
-import { progressScreen, whatifSheet, progressActions } from './ui/progress.js';
+import { progressScreen, goalSheet, progressActions } from './ui/progress.js';
 import { logScreen, detailSheet, logActions } from './ui/logbook.js';
-import { addSheet, resultSheet, formActions } from './ui/add.js';
+import { forgetPhoto, picture } from './ui/photo.js';
+import { activitySheet, addSheet, resultSheet, strategySheet, formActions } from './ui/add.js';
 import { scanSheet, scanActions } from './ui/scan.js';
 import { recordSheet } from './ui/record.js';
 import { demoSheet, demoActions } from './ui/demo.js';
@@ -21,6 +24,7 @@ import { settingsSheet, settingsActions } from './ui/settings.js';
 import { openingMarkup, openingActions, syncOpening, giftPending } from './ui/opening.js';
 import { monitorSheet, monitorActions } from './ui/monitor.js';
 import { setupScreen, setupActions, loadSetup } from './ui/setup.js';
+import { recoveryScreen, recoveryActions } from './ui/recovery.js';
 import { readSetup, isUntouched } from './domain/setup.js';
 import { app } from './state/app.js';
 
@@ -54,7 +58,15 @@ export function raceKey() {
 function computeRace() {
   const p = profile();
   const key = raceKey();
-  return raceModel(p, key, state.ui.selectedTestId[pid()] || null, state.ui.opponentId[pid()] || null);
+  const tests = benchmarkTests(p.workouts, key);
+  const test = tests.find(w => w.id === state.ui.selectedTestId[pid()]) || tests[tests.length - 1];
+  const choices = raceChoices(p.workouts, test);
+  const comparison = raceOpponentId(choices, state.ui.opponentId[pid()]);
+  if (!comparison) return null;
+  // His best and his last always race together. Only an earlier test he picks himself takes their place.
+  const picked = comparison.startsWith('test:') && comparison !== `test:${choices.last.id}` ? comparison.slice(5) : null;
+  const rm = raceModel(p, key, test.id, picked || comparison === 'even' ? comparison : 'prev');
+  return { ...rm, ...raceLanes(p, rm, choices, picked), choices };
 }
 
 function syncPlayer() {
@@ -64,10 +76,10 @@ function syncPlayer() {
     state.replay.id = null;
     return;
   }
-  const id = `${pid()}|${rm.test.id}|${rm.opp.id}|${rm.athlete.finishMs}|${rm.oppTrack.finishMs}|${rm.test.splits ? rm.test.splits.length : 0}`;
+  const id = [pid(), rm.test.id, rm.opp.id, rm.opp.workout?.id, rm.athlete.finishMs, rm.test.splits?.length || 0, ...rm.rivals.map((r) => `${r.workout?.id}:${r.track?.finishMs}`)].join('|');
   if (state.replay.id !== id) {
     const prevSpeed = state.replay.player?.speed ?? 1;
-    state.replay.player = createPlayer({ endMs: raceEndMs(rm.athlete, rm.oppTrack), rate: raceMsPerRealMs(rm.athlete), speed: prevSpeed });
+    state.replay.player = createPlayer({ endMs: rm.endMs, rate: raceMsPerRealMs(rm.athlete), speed: prevSpeed });
     state.replay.id = id;
     state.replay.summaryDismissed = false;
   }
@@ -79,6 +91,8 @@ const TABS = ['today', 'race', 'progress', 'log'];
 function parseHash() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const tab = TABS.includes(parts[0]) ? parts[0] : 'today';
+  // An opened gift stays opened: an old address, or Forward, goes Home instead of wrapping it again.
+  if (parts[1] === 'opening' && parts[2] === 'gift' && !giftPending()) return { tab, overlay: null, param: null };
   return { tab, overlay: parts[1] || null, param: parts[2] ? decodeURIComponent(parts[2]) : null };
 }
 
@@ -89,8 +103,9 @@ function hashFor(tab, overlay, param) {
 let opener = null;
 let overlayPushed = false;
 function navigate(tab, overlay = null, param = null, { replace = false } = {}) {
+  if (overlay!=='detail' || state.ui.overlayParam!==param) state.ui.confirmRemove=null;
   const leavingRace = state.ui.tab === 'race' && tab !== 'race';
-  if (leavingRace && state.replay.player?.playing) state.replay.player = pause(state.replay.player);
+  if ((leavingRace || overlay) && state.replay.player?.playing) state.replay.player = pause(state.replay.player);
   if (overlay && !state.ui.overlay) {
     opener = document.activeElement;
     overlayPushed = !replace;
@@ -124,6 +139,13 @@ export function closeOverlay() {
   setTimeout(() => wasOpener && document.contains(wasOpener) && wasOpener.focus?.({ preventScroll: true }), 30);
 }
 
+// Leaving the page lets the picture go, on screen too: a page kept for Back holds no photo. The draft stays.
+window.addEventListener('pagehide',()=>{
+  if(!picture())return;
+  forgetPhoto();
+  render();
+});
+window.addEventListener('pageshow',e=>{if(e.persisted && state.ready)changed({persist:false});});
 window.addEventListener('popstate', () => {
   const r = parseHash();
   if (!r.overlay) overlayPushed = false;
@@ -143,8 +165,11 @@ function overlayMarkup() {
       return cardSheet();
     case 'splits':
       return splitsSheet();
+    case 'activities':
+      return activitySheet();
+    case 'goal':
     case 'whatif':
-      return whatifSheet();
+      return goalSheet();
     case 'detail':
       return detailSheet(state.ui.overlayParam);
     case 'add':
@@ -156,6 +181,8 @@ function overlayMarkup() {
     case 'scan':
     case 'review':
       return scanSheet(state.ui.overlayParam);
+    case 'strategy':
+      return strategySheet();
     case 'monitor':
       return monitorSheet();
     case 'demo':
@@ -188,7 +215,7 @@ function measure() {
   const w = Math.round(dev.clientWidth);
   const h = Math.round(dev.clientHeight);
   const previewH = Math.max(210, Math.min(290, Math.round(h * 0.31)));
-  const raceH = Math.max(230, Math.min(300, Math.round(h * 0.34)));
+  const raceH = Math.max(h < 700 ? 246 : 290, Math.min(350, Math.round(h * 0.4))); // three lanes, each with room for its words
   const changedSize = w !== state.ui.sceneW || previewH !== state.ui.previewH || raceH !== state.ui.raceH;
   state.ui.sceneW = w;
   state.ui.previewH = previewH;
@@ -197,20 +224,25 @@ function measure() {
 }
 
 function appMarkup() {
+  // His rows are here but can't be opened: say so, and show nothing that looks like an empty log.
+  if (state.blocked) return html`<div id="device" class="device"><main id="screen" class="screen" data-key="recovery">${recoveryScreen()}</main><div id="overlay" class="overlay"></div><div class="toast-slot" aria-live="polite">${toast(state.ui.toast)}</div></div>`.s;
   // A setup link in the browser: one screen, and the address stays as it is for "Add to Home Screen".
-  if (state.session.setup) return html`<div id="device" class="device"><main id="screen" class="screen" data-key="setup">${setupScreen()}</main><div id="overlay" class="overlay"></div><div class="toast-slot" aria-live="polite">${toast(state.ui.toast)}</div></div>`.s;
+  if (state.session.setup) return html`<div id="device" class="device"><main id="screen" class="screen" data-key="setup">${setupScreen()}</main><div id="overlay" class="overlay"></div><div class="toast-slot ${state.unsaved.length ? 'on-top' : ''}" aria-live="polite">${toast(state.ui.toast)}${saveAlert()}</div></div>`.s;
   const overlay = state.ui.overlay ? overlayMarkup() : '';
   const ov = String(overlay);
   return html`<div id="device" style="--paint:${blade()[1]}" class="device ${state.app.largeText ? 'is-large' : ''}">
     <main id="screen" class="screen screen-${state.ui.tab}" data-key="screen-${state.ui.tab}-${pid()}" ${raw(ov ? 'aria-hidden="true"' : '')}>${screenMarkup()}</main>
     ${tabbar(state.ui.tab)}
     <div id="overlay" class="overlay ${ov ? 'open' : ''}">${raw(ov)}</div>
-    <div class="toast-slot" aria-live="polite">${toast(state.ui.toast)}</div>
+    <div class="toast-slot ${state.unsaved.length ? 'on-top' : ''}" aria-live="polite">${toast(state.ui.toast)}${saveAlert()}</div>
   </div>`.s;
 }
 
 let lastOverlay = null;
 function render() {
+  if (state.ui.overlay!=='add') forgetPhoto();
+  if (state.ui.overlay!=='strategy') state.session.strategy=null;
+  if (state.ui.overlay!=='settings') state.session.pendingImport=null; // left without choosing: nothing was loaded
   version++;
   document.documentElement.classList.toggle('reduce-motion', state.cache.reducedMotion());
   document.documentElement.classList.toggle('large-text', !!state.app.largeText);
@@ -258,13 +290,15 @@ function paintRace() {
     if (el && el.textContent !== text) el.textContent = text;
   };
   set('race-clock', fr.clock);
-  set('race-lead', fr.leadText);
+  set('race-where', fr.where);
+  fr.status.forEach((text, i) => set(`race-now-${i}`, text));
   fr.rates.forEach((r, i) => r != null && set(`race-rate-${i}`, r));
   const ov = document.getElementById('race-ov');
   if (ov) ov.innerHTML = fr.overview;
   const scrub = document.getElementById('scrub');
-  if (scrub && document.activeElement !== scrub) scrub.value = String(Math.round(pl.t));
+  if (scrub) scrub.value = String(Math.round(pl.t));
   if (scrub) scrub.setAttribute('aria-valuetext', fr.clock);
+  set('race-clock-label', fr.clockLabel);
   document.querySelectorAll('.cp[data-d]').forEach((el) => {
     el.classList.toggle('reached', pl.t >= animTimeAt(rm.athlete, +el.dataset.d) - 1);
   });
@@ -279,13 +313,14 @@ function loop(now) {
   }
   const dt = last ? Math.min(250, now - last) : 16; // real time, so dropped frames don't slow the race
   last = now;
-  state.replay.player = tick(pl, dt);
+  const rm = state.cache.race();
+  const next = advanceRace(pl, dt, rm);
+  state.replay.player = state.ui.stopAtMarks && rm ? stopAtMark(pl, next, rm.athlete) : next;
   if (state.ui.tab === 'race') paintRace();
   if (!state.replay.player.playing) {
     raf = 0;
     last = 0;
     changed({ persist: false });
-    requestAnimationFrame(() => document.getElementById('finish-sum')?.scrollIntoView({ block: 'nearest', behavior: state.cache.reducedMotion() ? 'auto' : 'smooth' }));
     return;
   }
   raf = requestAnimationFrame(loop);
@@ -310,6 +345,18 @@ export function showToast(text, { undo = false } = {}) {
   }, 6000);
 }
 
+// Replay one stretch slowly. The boats hold still for a beat at its start, so there is time to find them.
+const HOLD_MS = 600;
+const SECTION_SLOW = 0.5;
+function playSection(rm, section) {
+  const pl = state.replay.player;
+  const { fromMs, toMs } = sectionTimes(rm, section);
+  state.replay.player = playSegment(pl, fromMs, toMs, SECTION_SLOW, { fromM: section.fromM, toM: section.toM, kind: section.kind, holdMs: HOLD_MS });
+  state.replay.summaryDismissed = false;
+  document.getElementById('screen')?.scrollTo?.(0, 0);
+  changed({ persist: false });
+}
+
 // ---------- Actions ----------
 const actions = {
   paint: () => {
@@ -320,9 +367,14 @@ const actions = {
   open: (d) => openOverlay(d.overlay, d.param || null),
   close: () => closeOverlay(),
   back: () => openOverlay(state.ui.overlayBack || 'add', null),
-  add: () => {
+  add: (d={}) => {
+    // A row this phone couldn't save is still waiting: go back to it, never over it.
+    const waiting = state.unsaved.find((x) => x.key === 'row:new');
+    if (waiting) return waiting.resume();
+    state.drafts[pid()]=null;
     state.session.entryStartedAt = performance.now();
     formActions.ensureDraft();
+    if (d.test==='2k'||d.test==='500') formActions.actions['row-type']({value:d.test});
     openOverlay('add');
   },
   'see-entry': (d) => {
@@ -369,12 +421,36 @@ const actions = {
   cp: (d) => {
     const rm = state.cache.race();
     if (!rm || !state.replay.player) return;
-    // Scrub to the athlete crossing this checkpoint (at the line: the moment you finish).
-    state.replay.player = seek(state.replay.player, animTimeAt(rm.athlete, +d.d));
+    // At the finish, show the result after every boat has crossed.
+    const at = +d.d === rm.athlete.distanceM ? state.replay.player.endMs : animTimeAt(rm.athlete, +d.d);
+    state.replay.player = seek(state.replay.player, at);
     state.replay.summaryDismissed = false;
     changed({ persist: false });
   },
-  'replay-final': () => replayFinal(),
+  'stop-at-marks': () => {
+    state.ui.stopAtMarks = !state.ui.stopAtMarks;
+    changed({ persist: false });
+  },
+  'replay-final': () => {
+    const rm = state.cache.race();
+    const last = rm?.segs[rm.segs.length - 1];
+    if (!last || !state.replay.player || state.cache.reducedMotion()) return;
+    playSection(rm, { fromM: last.fromM, toM: last.toM, kind: 'final' });
+  },
+  'watch-change': () => {
+    const rm = state.cache.race();
+    const change = rm && whereItChanged(rm);
+    if (!change || !state.replay.player) return;
+    if (state.cache.reducedMotion()) return actions.cp({ d: change.toM });
+    playSection(rm, change);
+  },
+  // Back to the whole race, where he left it: paused at the finish with the result.
+  'whole-race': () => {
+    if (!state.replay.player) return;
+    state.replay.player = seek(state.replay.player, state.replay.player.endMs);
+    state.replay.summaryDismissed = false;
+    changed({ persist: false });
+  },
   'dismiss-summary': () => {
     state.replay.summaryDismissed = true;
     changed({ persist: false });
@@ -383,31 +459,29 @@ const actions = {
     state.ui.raceTable = !state.ui.raceTable;
     changed({ persist: false });
   },
-  'race-test': (d) => {
-    state.ui.selectedTestId[pid()] = d.id;
-    changed({ persist: false });
-  },
-  'race-opp': (d) => {
-    state.ui.opponentId[pid()] = d.id;
-    closeOverlay();
+  'race-opp': ({id}) => {
+    const rm = state.cache.race();
+    if (!rm) return;
+    state.ui.opponentId[pid()] = id;
+    state.replay.id = null;
+    if (state.ui.overlay) closeOverlay();
+    document.getElementById('screen')?.scrollTo?.(0, 0);
+    app.startReplay();
   },
   'ui-set': (d) => {
     state.ui[d.name] = d.value;
     changed({ persist: false });
   },
   undo: () => {
-    const u = state.session.undo;
-    if (!u || !state.profiles[u.profileId]) return;
-    state.profiles[u.profileId].workouts = u.workouts;
-    if (u.deletedIds !== undefined) state.profiles[u.profileId].deletedIds = u.deletedIds;
-    state.session.undo = null;
-    state.ui.toast = null;
-    if (u.closeOverlay) {
-      state.ui.overlay = null;
-      history.replaceState(null, '', hashFor(state.ui.tab));
+    const u = undoLast(() => actions.undo());
+    if (u) {
+      if (u.closeOverlay) {
+        state.ui.overlay = null;
+        history.replaceState(null, '', hashFor(state.ui.tab));
+      }
+      showToast(`Undone: ${u.label}`);
     }
-    showToast(`Undone: ${u.label}`);
-    changed();
+    changed({ persist: false });
   },
   'toast-close': () => {
     state.ui.toast = null;
@@ -424,6 +498,7 @@ const actions = {
     state.session.entryStartedAt = state.session.entryStartedAt || performance.now();
     openOverlay('scan');
   },
+  'replay-back':()=>navigate(state.ui.replayFrom||'log',null,null,{replace:true}),
   ...formActions.actions,
   ...scanActions,
   ...demoActions,
@@ -432,11 +507,17 @@ const actions = {
   ...settingsActions,
   ...openingActions,
   ...setupActions,
+  ...recoveryActions,
   ...monitorActions,
 };
 
 // Shared helpers for UI modules.
-Object.assign(app, { navigate, openOverlay, closeOverlay, showToast, changed, raceKey, render, syncPlayer, bump: () => version++, startLoop });
+Object.assign(app, { startReplay:()=>{
+  version++;
+  syncPlayer();
+  if (state.cache.reducedMotion()) changed({persist:false});
+  else actions.play();
+}, navigate, openOverlay, closeOverlay, showToast, changed, raceKey, render, syncPlayer, bump: () => version++, startLoop, start });
 window.__pace = { state, app }; // handy in the console during design review
 
 document.addEventListener('click', (e) => {
@@ -445,6 +526,7 @@ document.addEventListener('click', (e) => {
   const fn = actions[el.dataset.act];
   if (!fn) return;
   e.preventDefault();
+  refreshToday(); // left open past midnight: "today" is the day of this tap
   fn(el.dataset, el, e);
 });
 
@@ -456,8 +538,9 @@ document.addEventListener('input', (e) => {
   if (name === 'scrub') {
     if (!state.replay.player) return;
     state.replay.player = seek(state.replay.player, +el.value);
-    state.replay.summaryDismissed = true;
+    state.replay.summaryDismissed = false; // dragged to the line: show how it ended
     paintRace();
+    changed({ persist: false });
     return;
   }
   const fn = actions[`input:${name}`] || actions['input:*'];
@@ -478,6 +561,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.ui.overlay) {
     e.preventDefault();
     closeOverlay();
+  }
+  if(e.key==='Enter' && e.target.matches?.('.clock-inputs input')){
+    e.preventDefault();
+    const fields=Array.from(e.target.closest('.clock-inputs').querySelectorAll('input'));
+    const next=fields[fields.indexOf(e.target)+1];
+    if(next) next.focus(); else e.target.blur();
+    return;
   }
   if (e.key === 'Enter' && e.target.matches && e.target.matches('input[data-enter]')) {
     e.preventDefault();
@@ -527,14 +617,15 @@ if (window.visualViewport) {
 }
 
 // ---------- Boot ----------
-(async () => {
-  const params = new URLSearchParams(location.search);
-  await boot({ params });
+const params = new URLSearchParams(location.search);
+
+/** Open the app on his log: once at boot, or when a log that couldn't be read opens after all. */
+function start() {
   // A private setup link: the installed app takes its results once; the browser asks to install first.
-  const setup = state.demo ? null : readSetup(location.hash);
+  const setup = state.demo || state.blocked ? null : readSetup(location.hash);
   if (setup && isUntouched(profile())) {
     const installed = document.documentElement.classList.contains('installed');
-    if (installed) changed({ persist: loadSetup(setup) });
+    if (installed) loadSetup(setup);
     else state.session.setup = setup; // index.html leaves the manifest out, so the icon keeps this address
   }
   const r = parseHash();
@@ -542,7 +633,7 @@ if (window.visualViewport) {
   state.ui.overlay = params.get('overlay') || r.overlay;
   state.ui.overlayParam = r.param;
   if (params.get('bench')) state.ui.benchmark = params.get('bench');
-  if (!state.session.setup) history.replaceState(null, '', location.pathname + location.search + hashFor(state.ui.tab, state.ui.overlay, state.ui.overlayParam));
+  if (!state.session.setup && !state.blocked) history.replaceState(null, '', location.pathname + location.search + hashFor(state.ui.tab, state.ui.overlay, state.ui.overlayParam));
   // The gift: the first time his app opens after the logbook file is loaded, it starts wrapped.
   if (giftPending()) {
     state.ui.tab = 'today';
@@ -550,6 +641,11 @@ if (window.visualViewport) {
     state.ui.overlayParam = 'gift';
     history.replaceState(null, '', location.pathname + location.search + hashFor('today', 'opening', 'gift'));
   }
+}
+
+(async () => {
+  await boot({ params });
+  start();
   render();
   // Installed app: work offline once loaded (only builds that ship a service worker opt in).
   if ('serviceWorker' in navigator && document.querySelector('meta[name="pace-build"]')) {
@@ -559,7 +655,7 @@ if (window.visualViewport) {
   if (params.get('at') && state.cache.race()) {
     const rm = state.cache.race();
     const at = params.get('at');
-    const t = at === 'end' ? raceEndMs(rm.athlete, rm.oppTrack) : animTimeAt(rm.athlete, +at);
+    const t = at === 'end' ? rm.endMs : animTimeAt(rm.athlete, +at);
     state.replay.player = seek(state.replay.player, t);
     if (params.get('summary') === 'off') state.replay.summaryDismissed = true;
     render();

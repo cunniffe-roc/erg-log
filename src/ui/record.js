@@ -2,9 +2,10 @@
 // the time appears with the exact improvement. Whole thing ≤ 800 ms; instant in reduced motion.
 import { html, raw } from '../lib/html.js';
 import { state, profile } from '../state/store.js';
-import { BENCHMARKS, avgPaceMs } from '../domain/model.js';
+import { BENCHMARKS } from '../domain/model.js';
+import { raceChoices } from '../domain/duel.js';
 import { recordMomentFor } from '../domain/metrics.js';
-import { fmtDuration, fmtPace, fmtSec } from '../domain/time.js';
+import { fmtSec } from '../domain/time.js';
 import { constantTrack, trackFromWorkout } from '../domain/replay.js';
 import { sceneMarkup } from './course.js';
 import { rateProfile } from '../domain/strokes.js';
@@ -58,12 +59,11 @@ export function recordSheet(id) {
     <p class="meta rec-meta">New best · ${b.long}</p>
     <p class="hero rec-time" aria-live="polite">${heroTime(m.workout.durationMs)}</p>
     <div class="finish-rule rec-rule" aria-hidden="true"><i></i></div>
-    <p class="cmp-primary rec-sub"><span class="num">${fmtSec(m.improvementMs)}</span> seconds faster than your previous best, <span class="num">${fmtDuration(m.prev.durationMs)}</span>.</p>
-    <p class="body-2 rec-sub2"><span class="num">${fmtPace(avgPaceMs(m.workout))}</span> /500 m average</p>
+    <p class="cmp-primary rec-sub">${fmtSec(m.improvementMs)} seconds faster than your old best!</p>
     ${id === 'preview' ? html`<p class="note">${icon('info', { size: 16 })}Demo preview. Nothing was saved.</p>` : ''}
   </div>`;
-  const footer = html`<button class="btn btn-quiet" data-act="${id === 'preview' ? 'close' : 'replay-test'}" data-id="${m.workout.id}">${icon('play', { size: 18 })}Replay</button>
-    ${id === 'preview' ? '' : html`<button class="btn btn-quiet" data-act="record-card" data-id="${m.workout.id}">${icon('card', { size: 18 })}View race card</button>`}
+  const choices = raceChoices(profile().workouts,m.workout);
+  const footer=html`${id!=='preview' && choices.canRace ? html`<button class="btn btn-quiet" data-act="replay-test" data-id="${m.workout.id}">${icon('play',{size:18})}${choices.even?'Even pace':'Watch race'}</button>` : ''}
     <button class="btn btn-primary" data-act="close">Done</button>`;
-  return sheet({ id: 'record', title: 'Finish', body, footer });
+  return sheet({id:'record',title:'Personal best',body,footer});
 }

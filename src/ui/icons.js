@@ -2,6 +2,7 @@
 import { raw } from '../lib/html.js';
 
 const P = {
+  home: '<path d="m3.5 10 8.5-7 8.5 7v10H15v-7H9v7H3.5Z"/>',
   today: '<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M10 3.5h4M18 7.5l1.3-1.3"/>',
   race: '<path d="M3 8.5h12.5l2.5 1-2.5 1H3l1.5-1z"/><path d="M6 15.5h12.5l2.5 1-2.5 1H6l1.5-1z"/><path d="M21 4v16" stroke-dasharray="1.5 2"/>',
   progress: '<path d="M3.5 19.5h17"/><path d="M5 16l4.5-4.5 3.5 3 6-7"/><path d="M15.5 7.5H19V11"/>',
@@ -20,6 +21,8 @@ const P = {
   chevron: '<path d="M9.5 6l6 6-6 6"/>',
   down: '<path d="M6 9.5l6 6 6-6"/>',
   back: '<path d="M14.5 6l-6 6 6 6"/>',
+  camera: '<path d="M3 7.5h4L9 4h6l2 3.5h4a1 1 0 0 1 1 1v10a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5v-10a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>',
+  photo: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.65"/><path d="m3.5 17 5-4 3.5 2.5L16 11l5 5"/>',
   scan: '<path d="M4 8.5V4h4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5"/><path d="M8 12h8"/>',
   target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
   eyeoff: '<path d="M3 12s3.5-6 9-6c1.7 0 3.2.5 4.5 1.3M21 12s-3.5 6-9 6c-1.7 0-3.2-.5-4.5-1.3"/><path d="M4 20L20 4"/>',

@@ -1,12 +1,13 @@
 // Today: the first minute after practice.
 import { html, raw } from '../lib/html.js';
 import { state, profile } from '../state/store.js';
-import { BENCHMARKS } from '../domain/model.js';
+
 import { fmtDuration, fmtDateShort } from '../domain/time.js';
 import { personalBest } from '../domain/metrics.js';
+import { raceChoices } from '../domain/duel.js';
 import { openingModel } from '../domain/opening.js';
-import { fmtSec } from '../domain/time.js';
-import { header, marker } from './common.js';
+import { ledger, testKey, encouragement, rowValue, rowName, when } from '../domain/rowing.js';
+import { header } from './common.js';
 import { icon } from './icons.js';
 
 export function heroTime(ms) {
@@ -15,19 +16,12 @@ export function heroTime(ms) {
   return html`<span class="num">${main}<span class="tenth">.${tenth}</span></span>`;
 }
 
+/** The two boats on a race card: the one he raced above, his own below, as in the replay. */
 export function boatsFor(rm) {
   return [
-    { track: rm.athlete, tone: 'athlete', lane: 0 },
-    { track: rm.oppTrack, tone: rm.opp.tone, lane: 1 },
+    { track: rm.oppTrack, tone: rm.opp.tone, lane: 0 },
+    { track: rm.athlete, tone: 'athlete', lane: 1 },
   ];
-}
-
-/** rates: live stroke rate per lane (race screen only); null where the boat has none of its own. */
-export function laneLabels(rm, { compact = false, rates = null } = {}) {
-  const oppName = rm.opp.id === 'even' ? 'Even pace · same finish time' : `${rm.opp.short} · ${fmtDuration(rm.oppTrack.finishMs)}`;
-  const rate = (i) => (rates && rates[i] != null ? html` · <span id="race-rate-${i}" class="num">${rates[i]}</span> spm` : '');
-  return html`<div class="lane-label l0">${marker('athlete')}<span>You${compact ? '' : ` · ${fmtDuration(rm.test.durationMs)}`}${rate(0)}</span></div>
-    <div class="lane-label l1">${marker(rm.opp.tone)}<span>${oppName}${rm.oppTrack.kind === 'simulated' && rm.opp.id !== 'even' ? ' · sim' : ''}${rate(1)}</span></div>`;
 }
 
 // The water, drawn once in code. Decorative, never a position estimate. The picture itself lives in one
@@ -130,51 +124,40 @@ export const blade = () => BLADES[state.app.bladeIndex] || BLADES[0];
 
 export function todayScreen() {
   const p = profile();
-  const key = personalBest(p.workouts,'2k') ? '2k' : '500';
-  const best = personalBest(p.workouts,key);
-  if (!best) return html`${header(p)}${emptyToday(p)}`;
-  const om = openingModel(p,key);
-  const replay = key === '2k' && om;
-  const paint = html`<button class="paint" data-act="paint" aria-label="Blade color: ${blade()[0]}. Change it">
+  const {last:w,rows}=ledger(p.workouts);
+  const key=w && testKey(w);
+  const best=key && personalBest(p.workouts,key);
+  const om=openingModel(p,'2k');
+  const top=key && best?.id===w.id;
+  const headline=w ? rowValue(w) : 'Let’s row';
+  const lastTest=rows.slice().reverse().find(testKey);
+  const options=raceChoices(p.workouts,lastTest);
+  const paint = html`<button class="paint" title="Change my blade" data-act="paint" aria-label="Blade color ${blade()[0]}. Tap to change">
     <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><g transform="rotate(40 18 18)">
     <path d="M18 34V13" stroke="#eaf4f2" stroke-width="2.5"/><path d="M11 3H24V14L18 21L11 14Z" fill="var(--paint)"/><path d="M11 7L24 12V15L11 10Z" fill="#06212e"/><path d="M11 11L23 16L21 18L11 14Z" fill="#fff"/></g></svg>
-    </button>`;
+    <span>Blade</span></button>`;
   return html`<section class="lake">
     <div class="water" aria-hidden="true" style="background-image:${lakeSurface()}"></div>
     ${header(p,{right:paint})}
-    <div class="best-block">
-      <p class="best-kicker">${BENCHMARKS[key].label} personal best</p>
-      <h1 class="best-time" aria-label="${fmtDuration(best.durationMs)}">${heroTime(best.durationMs)}</h1>
-      <p class="best-date">${fmtDateShort(best.date)}${om ? html`<span class="best-dot"> · </span><span class="best-delta">${fmtSec(om.gapMs)} s faster than ${fmtDateShort(om.prev.date)}</span>` : ''}</p>
-    </div>
+    ${w ? html`<div class="best-block">
+      <p class="best-kicker"><span class="sr">Last row, </span>${rowName(w)}<span class="home-sep">·</span>${when(w.date,state.today)}</p>
+      <h1 class="best-time ${headline.length>8?'best-large':!key?'best-meters':headline.length>7?'best-fit':''}">
+        <button class="current-row" data-act="open" data-overlay="detail" data-param="${w.id}" aria-label="Last row, ${rowName(w)}, ${headline}. View details">
+          ${key ? heroTime(w.durationMs) : headline}
+        </button>
+      </h1>
+      <p class="best-date">${top && om && om.best.id===w.id ? html`<strong>Personal best</strong> · ${(om.gapMs/1000).toFixed(1)} s faster than ${fmtDateShort(om.prev.date)}` : encouragement(p.workouts,w)}</p>
+    </div>` : html`<div class="best-block first-row">
+      <p class="best-kicker">My rowing log</p>
+      <h1>Let’s row</h1><p class="best-date">Save a practice or a test to get started.</p>
+    </div>`}
     <div class="regatta" data-opaque="skiff">${single()}</div>
     <div class="lake-actions">
-      ${replay ? html`<button class="rewatch" data-act="opening-replay">${icon('play',{size:17})} Replay the finish</button>` : ''}
-      <button class="btn btn-primary lake-add" data-act="add">${icon('add',{size:22})} Log a piece</button>
-    </div>
-  </section>`;
-}
-
-function emptyToday(p) {
-  // His app before anything is in it: the first job is loading the logbook file.
-  if (!state.demo && !p.workouts.length) {
-    return html`<section class="empty-hero">
-      <p class="meta">Set up</p>
-      <h1 class="empty-title">Your first piece starts here.</h1>
-      <p class="body-2">Log a piece or load a saved logbook from Files.</p>
-      <div class="row-actions">
-        <label class="btn btn-primary file-btn">${icon('add', { size: 20 })}Load logbook file<input type="file" accept=".json,application/json" data-change="lb-file" class="sr" /></label>
-        <button class="btn btn-quiet" data-act="add">Log a piece</button>
-      </div>
-    </section>`;
-  }
-  return html`<section class="empty-hero">
-    <p class="meta">No tests yet</p>
-    <h1 class="empty-title">Your best starts here.</h1>
-    <p class="body-2">Log a 2K or 500 m test to see it on the water.</p>
-    <div class="row-actions">
-      <button class="btn btn-primary" data-act="add">${icon('add', { size: 20 })}Log a piece</button>
-      ${state.demo ? html`<button class="btn btn-quiet" data-act="scan-start">${icon('scan', { size: 20 })}Try sample scan</button>` : ''}
+      ${options.canRace ? html`<button class="rewatch" data-act="replay-test" data-id="${lastTest.id}">
+        ${icon('play',{size:18})} ${options.even?'See even pace':lastTest.id===w?.id?'Watch my race':'Watch my last race'}
+      </button>` : ''}
+      <button class="btn btn-primary lake-add" data-act="add">${icon('add',{size:22})} Add a row</button>
+      ${!w && !state.demo && !p.workouts.length ? html`<label class="btn btn-quiet file-btn">Load logbook file<input type="file" accept=".json,application/json" data-change="lb-file" class="sr" /></label>` : ''}
     </div>
   </section>`;
 }

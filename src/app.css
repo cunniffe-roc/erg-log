@@ -512,7 +512,7 @@ html.kb .sheet-foot { padding-bottom: 12px; }
 .toast > span { flex: 1; }
 .toast-btn { display: inline-flex; align-items: center; gap: 4px; min-height: var(--hit); padding: 0 10px; font-weight: var(--fw-bold); color: #035a73; }
 .toast .icon-btn { color: var(--bg); }
-.overlay.open ~ .toast-slot { top: calc(env(safe-area-inset-top) + 8px); bottom: auto; } /* never cover sheet actions */
+.toast-slot.on-top, .overlay.open ~ .toast-slot { top: calc(env(safe-area-inset-top) + 8px); bottom: auto; } /* never cover sheet actions */
 
 /* ---------- Race card ---------- */
 .card-wrap { max-width: 340px; margin: 8px auto 4px; }
@@ -768,6 +768,15 @@ html.shot .rec-line { stroke-dashoffset: 0; }
 .wrap-rule::before { left: 0; }
 .wrap-rule::after { right: 0; }
 .wrap-tap { margin-top: 18px; font-size: var(--fs-xs); color: var(--text-3); letter-spacing: 0.12em; text-transform: uppercase; animation: op-breathe 2.6s ease-in-out infinite; }
+/* A personal note inside the wrapping */
+.opening-note { padding-left: calc(var(--margin) + 6px); padding-right: calc(var(--margin) + 6px); background: radial-gradient(120% 70% at 50% 45%, var(--water) 0%, var(--bg) 70%); }
+.op-note { margin: auto 0; padding: 20px 0; outline: none; overflow-wrap: anywhere; }
+.op-note p { margin: 0 0 18px; font-size: 1.25rem; line-height: 1.45; color: var(--text); animation: op-in 700ms var(--ease) 500ms both; }
+.op-note p:first-child { font-size: 1.6rem; line-height: 1.3; font-weight: 650; letter-spacing: -0.02em; animation-delay: 100ms; }
+.op-note p:last-child { margin-bottom: 0; }
+.op-note-go { flex: none; display: grid; gap: 4px; }
+.op-note-go .btn-primary { min-height: 54px; font-size: 1.07rem; border-radius: 16px; }
+.op-note-go .btn-text { justify-content: center; min-height: 48px; }
 .op-top { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 var(--margin); }
 .op-meta { margin: 0; font-size: var(--fs-xs); color: var(--text-3); letter-spacing: 0.1em; text-transform: uppercase; }
 .op-skip { min-height: 36px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--text-2); font-size: var(--fs-xs); font-weight: var(--fw-semi); }
@@ -847,3 +856,330 @@ html.shot .rec-line { stroke-dashoffset: 0; }
 
 /* Room between Settings and the matchup button under it. */
 .race-row { margin-top:8px; }
+
+/* Daily rowing log. A short route from Home to a saved practice or test. */
+.tab { font-size: .79rem; gap: 4px; }
+.tab span { font-size: inherit; }
+.tab.on { color:var(--athlete); }
+.top-right .badge { min-height:44px; background:none; border:0; padding:0 3px; }
+.badge::after { inset:0; }
+.lake .paint { display:inline-flex; align-items:center; justify-content:center; color:var(--text-2); gap:2px; font-size:.81rem; }
+.lake .paint svg { width:26px; height:26px; }
+.lake .top-right { gap:14px; }
+.lake .current-row { font:inherit; letter-spacing:inherit; white-space:nowrap; }
+.lake .best-kicker { letter-spacing:.125em; line-height:1.4; }
+.home-sep { margin:0 8px; }
+.lake .best-date { font-size:.93rem; line-height:1.42; max-width:100%; }
+.best-date strong { color:var(--text); font-weight:650; }
+.best-time.best-fit { font-size:clamp(44px,14.3vw,62px); }
+.best-time.best-meters { font-size:clamp(50px,17.3vw,73px); }
+.best-time.best-large { font-size:clamp(40px,12.8vw,54px); }
+.first-row h1 { margin:10px 0; font-size:clamp(50px,15vw,68px); line-height:1.06; letter-spacing:-.052em; }
+.lake .lake-add,.sheet-foot .save-row { min-height:54px; font-weight:700; font-size:1.07rem; border-radius:16px; }
+.lake .rewatch { font-size:1rem; }
+.entry-top, .row-types, .clock-inputs, .list-caption, .prog-line, .row-link { display:flex; align-items:center; }
+.entry-top { justify-content:space-between; flex-wrap:wrap; gap:0 6px; padding:0 0 7px; border-bottom:1px solid var(--rule); }
+.date-choice { display:inline-flex; align-items:center; min-height:44px; position:relative; gap:6px; overflow:hidden; font-size:.96rem; font-weight:550; }
+.date-choice input { position:absolute; inset:0; opacity:0; width:100%; min-height:100%; cursor:pointer; font-size:16px; }
+.date-choice input::-webkit-calendar-picker-indicator { position:absolute; inset:0; width:100%; height:100%; cursor:pointer; }
+.date-choice:focus-within { outline:2px solid var(--athlete); outline-offset:-2px; border-radius:6px; }
+.date-error,.missing-date { color:var(--warn); }
+.entry-top .lake-monitor { min-height:44px; display:inline-flex; gap:6px; align-items:center; font-size:.91rem; color:var(--athlete); }
+.entry-question,.clock-fields legend,.practice-input label { margin:17px 0 10px; padding:0; color:var(--text); font-size:1.02rem; font-weight:650; }
+.practice-input label { display:block; margin:13px 0 7px; }
+.row-types { border-radius:14px; gap:3px; background:var(--bg); padding:4px; }
+.row-type { flex:1 1 0; min-height:46px; font-size:.93rem; letter-spacing:-.012em; border-radius:11px; font-weight:580; color:var(--text-2); }
+.row-type:last-child { flex-grow:1.18; }
+.row-type[aria-pressed="true"] { background:var(--text); color:var(--bg); font-weight:700; }
+.row-type:disabled { display:none; }
+.plain-hint { color:var(--text-2); font-size:.9rem; line-height:1.45; margin:10px 0 5px; }
+.practice-input .input { font-size:1.5rem; min-height:52px; }
+.clock-fields { margin:18px 0 0; padding:0; border:none; min-width:0; }
+.clock-fields legend { margin:0 0 7px; }
+.clock-inputs { align-items:flex-end; gap:7px; }
+.clock-inputs .part { display:grid; flex:1 1 0; min-width:0; gap:6px; text-align:center; }
+.clock-inputs .part span { color:var(--text-2); font-size:.82rem; }
+.clock-inputs b { font-size:1.6rem; font-weight:600; line-height:56px; color:var(--text-2); }
+.clock-inputs .input { width:100%; min-width:0; text-align:center; font-size:1.75rem; padding:7px 2px; min-height:56px; font-weight:600; }
+.clock-inputs input::placeholder,.practice-input input::placeholder { color:#92abb0; opacity:1; }
+.sheet-body .extra-open { color:var(--text-2); margin-top:12px; }
+.sheet-body .disclosure { min-height:46px; font-size:.94rem; }
+.saved-story { padding:20px 0 0; text-align:center; }
+.saved-number { color:var(--text); margin:10px 0; font-size:clamp(32px,12.6vw,55px); font-weight:680; letter-spacing:-.04em; overflow-wrap:anywhere; }
+.saved-line { font-size:1.06rem; line-height:1.45; margin:0 auto 12px; max-width:310px; }
+.saved-note { line-height:1.45; color:var(--text-2); margin:15px auto; overflow-wrap:anywhere; }
+.saved-story .btn-text { gap:7px; }
+.mini-add { padding:0 10px; font-size:.88rem; gap:5px; }
+.list-caption { min-height:51px; justify-content:space-between; flex-wrap:wrap; font-size:.87rem; color:var(--text-2); }
+.list-caption .btn-text { padding-right:0; font-size:.86rem; }
+.quiet-list { list-style:none; padding:0; margin:0 0 18px; border-top:1px solid var(--rule); }
+.row-link { min-height:80px; width:100%; gap:10px; padding:14px 0; text-align:left; font-size:1.08rem; font-weight:600; border-bottom:1px solid var(--rule); }
+.row-left,.row-right { display:grid; gap:6px; min-width:0; }
+.row-left { flex:1; }
+.row-link small { font-size:.85rem; color:var(--text-2); font-weight:450; }
+.row-right { text-align:right; font-size:1.22rem; letter-spacing:-.02em; max-width:53%; overflow-wrap:anywhere; }
+.row-right small { font-weight:650; color:var(--athlete); }
+.row-link .ic { color:var(--text-3); }
+.remove-entry { margin-right:auto; color:var(--warn); }
+.distance-story { border-bottom:1px solid var(--rule); padding:22px 0 24px; }
+.tiny-title { text-transform:uppercase; letter-spacing:.125em; color:var(--athlete); margin:0; font-size:.77rem; font-weight:650; }
+.distance-value,.big-best { margin:6px 0; font-size:clamp(36px,11.8vw,53px); letter-spacing:-.05em; font-weight:660; line-height:1.12; }
+.distance-value { overflow-wrap:anywhere; }
+.distance-caption,.record-date { color:var(--text-2); font-size:.93rem; line-height:1.48; margin:0; }
+.my-section { margin:22px 0 12px; font-size:1.15rem; font-weight:650; }
+.screen-progress .seg { margin:0; }
+.screen-progress .seg-btn { min-height:44px; font-size:1rem; }
+.screen-progress .seg-btn.on { background:var(--text); color:var(--bg); }
+.progress-best,.progress-empty { padding:26px 0; text-align:center; }
+.progress-empty p { color:var(--text-2); margin:0 0 14px; }
+.big-best { font-size:clamp(49px,15.5vw,66px); min-height:64px; }
+.gain-copy { max-width:285px; margin:14px auto 0; font-size:1rem; line-height:1.45; }
+.gain-copy strong { color:var(--athlete); font-weight:630; }
+.watch-best { margin-top:18px; padding:0 21px; min-height:48px; }
+.watch-best .ic { color:var(--athlete); }
+.prog-line { width:100%; border-top:1px solid var(--rule); min-height:60px; gap:10px; font-weight:550; font-size:1rem; padding:6px 0; text-align:left; }
+.prog-line span { flex:1; }
+.prog-line strong { color:var(--athlete); font-size:1rem; font-weight:600; }
+.prog-line .ic { color:var(--text-2); }
+.my-trend { margin:8px 0 0; }
+.my-trend .chart { max-width:100%; margin:10px 0; }
+.my-trend .prog-line { font-size:.95rem; min-height:52px; }
+.my-trend .prog-line strong { color:var(--text); }
+.my-trend .plain-hint { text-align:center; }
+.detail-list dd { overflow-wrap:anywhere; }
+.screen-race .top .badge { display:none; }
+@media(max-width:355px){
+  .screen-log .top .badge { font-size:.75rem; }
+  .screen-log .top-right { gap:4px; }
+  .screen-log .mini-add { padding:0 6px; font-size:.81rem; }
+  .screen-log .top-title { font-size:1.02rem; }
+  .row-type { font-size:.85rem; }
+  .clock-inputs { gap:4px; }
+  .clock-inputs .part span { font-size:.78rem; }
+  .lake .best-date { font-size:.86rem; }
+}
+@media(max-height:620px) {
+  .sheet-body .extra-open { margin-top:6px; }
+  .clock-fields { margin-top:11px; }
+  .entry-question { margin-top:10px; }
+  .sheet-body { padding-bottom:10px; }
+}
+
+/* Camera, Photos and the temporary review. The inputs stay native and tappable. */
+.photo-tools { padding:8px 0 10px; border-bottom:1px solid var(--rule); }
+.snap-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.photo-pick { position:relative; display:flex; align-items:center; justify-content:center; gap:7px; overflow:hidden;
+  color:var(--text); font-size:.96rem; min-height:56px; text-align:center; padding:8px 6px; font-weight:610; letter-spacing:-.02em;
+  background:var(--surface-2); border-radius:15px; border:1px solid var(--rule-strong); }
+.photo-pick input { position:absolute; inset:0; height:100%; width:100%; opacity:0; cursor:pointer; font-size:16px; }
+.photo-pick input::file-selector-button { cursor:pointer; }
+.photo-pick:focus-within,.photo-preview:focus-visible { outline:2px solid var(--athlete); outline-offset:2px; }
+.photo-cam { color:var(--athlete-ink); background:var(--athlete); border-color:transparent; font-weight:680; }
+.photo-file svg { color:var(--athlete); }
+.photo-pick:active { filter:brightness(.83); }
+.photo-guide,.photo-check { margin:10px 0 2px; color:var(--text-2); font-size:.86rem; text-align:center; line-height:1.4; }
+.photo-check { color:var(--text); font-size:.94rem; }
+.photo-check.warn { color:var(--warn); }
+.photo-preview { width:100%; border-radius:14px; overflow:hidden; background:var(--bg); display:block; position:relative; }
+.photo-preview img { width:100%; height:clamp(110px,20vh,185px); object-fit:contain; display:block; }
+.photo-preview.is-full img { height:auto; max-height:70vh; }
+.photo-preview span { position:absolute; right:5px; bottom:5px; font-size:.75rem; font-weight:600; color:#fff; background:#001217ce; padding:5px 9px; border-radius:14px; }
+.photo-tools[data-key="photo-review"] { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; padding-bottom:0; }
+.photo-again { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; }
+/* The picture and what it said, in one block. The fields open right under the numbers they change. */
+.photo-tools[data-key="photo-result"] { padding-bottom:0; text-align:center; }
+.photo-tools .plain-hint { margin:4px 0 0; }
+.plain-hint.losing { color:var(--warn); }
+.edit-numbers { margin:10px auto 2px; min-height:44px; padding:8px 16px; font-size:.94rem; }
+.photo-numbers { text-align:left; }
+.photo-numbers:not(:empty) { margin:6px 0 10px; }
+.row-types.asking { gap:8px; padding:0; background:none; }
+.row-types.asking .row-type { flex-grow:1; color:var(--text); font-weight:650; border:1px solid var(--rule-strong); background:var(--bg); }
+.row-types.asking.bad { box-shadow:none; }
+.row-types.asking.bad .row-type { border-color:var(--warn); }
+.photo-tools .photo-check { width:100%; }
+.again { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+.again .photo-pick,.photo-tools .photo-cancel { background:none; color:var(--athlete); border:none; padding:0 4px; min-height:44px; font-size:.86rem; font-weight:570; }
+.again .photo-pick .ic { display:none; }
+.photo-tools .photo-cancel { color:var(--text-2); }
+.strategy-label { display:flex; align-items:center; margin:18px 0 9px; gap:7px; font-size:1rem; line-height:1.35; font-weight:600; }
+.strategy-label .ic { color:var(--athlete); }
+.strategy-label small { color:var(--text-3); font-size:.79rem; font-weight:450; margin-left:auto; }
+.strategy-input { min-height:65px; padding:10px 12px; line-height:1.32; font-size:1rem; font-weight:400; display:block; }
+.simple-entry .entry-top { padding:2px 0; }
+.simple-entry .date-today { min-height:44px; font-size:.95rem; }
+.simple-entry .entry-question { margin:12px 0 9px; }
+@media(max-width:359px){
+  .photo-pick { flex-direction:column; gap:4px; min-height:68px; font-size:.88rem; }
+  .strategy-label { font-size:.93rem; }
+  .photo-tools .photo-cancel,.again .photo-pick { padding:0 2px; font-size:.81rem; }
+}
+@media(max-height:670px){
+  .photo-pick { min-height:49px; }
+  .photo-tools { padding-top:4px; padding-bottom:6px; }
+  .photo-guide { margin:6px 0; }
+}
+
+/* Race comparisons */
+.duel-options { display:flex; align-items:stretch; gap:4px; padding:4px; border-radius:16px; background:var(--surface); }
+.duel-option { display:grid; flex:1 1 0; min-width:0; align-content:center; gap:3px; padding:8px 4px; min-height:54px; border-radius:12px; color:var(--text-2); }
+.duel-option strong { color:var(--text); font-size:.96rem; font-weight:650; }
+.duel-option span { font-size:.79rem; font-variant-numeric:tabular-nums; }
+.duel-option[aria-pressed="true"] { color:var(--bg); background:var(--text); }
+.duel-option[aria-pressed="true"] strong { color:inherit; }
+.duel-hint { margin:3px 0 12px; font-size:.95rem; color:var(--text-2); }
+.screen-race .top-title { font-size:1.1rem; }
+.screen-race .race-scene { margin-top:12px; }
+.race-scene .lane-label { font-size:13px; line-height:1.25; color:var(--text); max-width:calc(100% - 2 * var(--margin)); }
+.race-scene .lane-label.l0 { top:55px; }
+.race-scene .lane-label.l1 { top:auto; bottom:13px; }
+.race-scene .ov-lead { max-width:calc(100% - 2 * var(--margin) - 100px); font-size:13px; }
+.screen-race .scrub-row { margin-top:3px; }
+.screen-race .lake-hint { margin:12px 0; line-height:1.4; font-size:.83rem; color:var(--text-2); }
+.race-strategy { margin:20px 0 14px; }
+.race-strategy h2 { margin-bottom:8px; }
+.strategy-item { display:block; width:100%; min-height:50px; text-align:left; border-bottom:1px solid var(--rule); padding:10px 0; }
+.strategy-key { display:flex; align-items:center; font-size:.95rem; font-weight:600; gap:0; }
+.strategy-key span { margin-left:auto; padding-left:8px; font-size:.88rem; color:var(--athlete); }
+.strategy-copy { display:block; color:var(--text-2); font-size:.98rem; white-space:pre-wrap; overflow-wrap:anywhere; padding:7px 0 3px; line-height:1.45; }
+.screen-race .cmp-table { table-layout:fixed; overflow-wrap:anywhere; }
+.screen-race .cmp-table :is(td,th) { font-size:.8rem; padding:9px 2px; }
+.screen-race .checkpoints { flex-wrap:wrap; }
+.screen-race .t-btn span { white-space:normal; }
+.sheet-foot .detail-race { padding:8px 12px; }
+@media(max-width:355px) {
+  .duel-option strong { font-size:.9rem; }
+  .screen-race .t-play { width:56px; height:56px; }
+  .screen-race .cmp-table :is(td,th) { font-size:.74rem; }
+}
+
+/* One thing to notice about a race, and the button to see it */
+.watch-change { margin-top:12px; min-height:48px; }
+.section-card { margin-top:14px; }
+.section-card .row-actions { margin:12px 0 0; }
+.fs-share { overflow-wrap:anywhere; }
+
+/* Replace, keep both or cancel */
+.dup .wide { width:100%; min-height:48px; }
+.two-times { display:flex; gap:10px; margin:10px 0 12px; }
+.two-times > div { flex:1; padding:8px 12px; border-radius:12px; background:var(--bg); }
+.two-times dt { font-size:.82rem; color:var(--text-2); }
+.two-times dd { margin:2px 0 0; font-size:1.3rem; font-weight:650; letter-spacing:-.02em; }
+
+/* Notes in My rows, and a second note that came with a file */
+.row-note { display:flex; align-items:center; gap:5px; min-width:0; color:var(--athlete) !important; }
+.row-note .ic { flex:none; color:var(--athlete) !important; }
+.row-note span:last-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-2); }
+.row-note.waiting span { color:var(--warn); }
+.note-inbox { margin:14px 0; padding:12px 14px; border:1px solid var(--warn); border-radius:14px; font-size:.95rem; line-height:1.45; }
+.note-inbox p { margin:0; }
+.note-inbox .row-actions { margin:10px 0 0; }
+
+/* Photo: the demo's sample */
+.sample-photo { display:flex; justify-content:center; width:100%; min-height:44px; font-size:.92rem; }
+
+/* Short phones: room for the result under the boats */
+@media (max-height:700px) {
+  .screen-race .duel-option { min-height:46px; padding:5px 4px; }
+  .screen-race .race-scene { margin-top:8px; }
+  .screen-race .transport { margin:0; }
+  .screen-race .t-play { width:52px; height:52px; }
+  .screen-race .finish-sum { margin-top:4px; }
+  .screen-race .fs-head { font-size:1.12rem; }
+}
+
+.top-title { white-space:nowrap; }
+@media (max-width:355px) { .screen-log .mini-add .ic { display:none; } }
+
+.photo-check strong { display:block; margin:2px 0; font-size:1.32rem; font-weight:680; letter-spacing:-.02em; color:var(--text); }
+
+/* A file with a different version of a row that is already here */
+.import-review { margin:12px 0 4px; padding:12px 14px; border:1px solid var(--warn); border-radius:14px; font-size:.95rem; line-height:1.45; }
+.import-review > p { margin:0; }
+.import-review .version-row { margin:14px 0 7px; font-weight:650; }
+.versions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.version { display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-width:0; min-height:56px; padding:10px 12px; text-align:left; border-radius:12px; border:1px solid var(--rule-strong); background:var(--bg); color:var(--text-2); }
+.version.on { border-color:var(--athlete); color:var(--text); }
+.version-who { display:flex; align-items:center; gap:4px; font-size:.86rem; font-weight:650; }
+.version.on .version-who { color:var(--athlete); }
+.version-fact { display:grid; gap:1px; max-width:100%; overflow-wrap:anywhere; font-weight:600; }
+.version-fact small { font-size:.78rem; font-weight:450; color:var(--text-2); }
+.import-review .row-actions { margin:14px 0 0; }
+
+/* This phone refused to save: stays until it is tried again, copied or let go */
+.toast + .toast { margin-top:8px; }
+.save-alert { display:block; padding:10px 8px 4px 16px; border:2px solid var(--warn); }
+.save-alert p { margin:0; line-height:1.35; font-weight:500; }
+.save-alert strong { display:block; }
+.save-alert-actions { display:flex; align-items:center; flex-wrap:wrap; gap:0 4px; margin-left:-10px; }
+.save-alert-actions .icon-btn { margin-left:auto; width:44px; height:44px; }
+
+/* ---------- Race: three lanes that never change places ---------- */
+:root { --best:#f6d67c; }
+.sc-hull-best { fill:var(--best); } .sc-oar-best { stroke:#f3e4b5; } .sc-blade-best { fill:var(--best); } .sc-rower-best { fill:#7a6120; } .sc-best .sc-arm { stroke:#7a6120; }
+.wk-best { stop-color:var(--best); stop-opacity:.16; } .ed-best { stop-color:var(--best); stop-opacity:.55; } .ov-best { fill:var(--best); }
+.deck-mark { fill:#06212e; }
+.sc-link { stroke:var(--text); stroke-width:1.4; stroke-dasharray:2 4; opacity:.75; }
+.sc-pace { stroke:var(--text); stroke-width:1.5; stroke-dasharray:5 4; opacity:.8; }
+.race-scene .lane-label { left:0; right:0; bottom:auto; max-width:none; justify-content:space-between; gap:8px; padding:0 var(--margin); font-size:12.5px; line-height:18px; white-space:nowrap; }
+.race-scene .lane-label { background:rgba(3,22,29,.66); }
+.lane-who { display:inline-flex; align-items:center; gap:5px; min-width:0; }
+.lane-who strong { font-size:12.5px; font-weight:750; }
+.lane-even { position:absolute; left:var(--margin); font-size:11px; line-height:16px; color:var(--text); opacity:.85; }
+.lane-what { overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+.lane-now { flex:none; font-weight:600; font-size:12px; }
+.lane-flag { flex:none; text-shadow:none; padding:0 8px; border-radius:9px; background:var(--athlete); color:var(--athlete-ink); font-size:11.5px; font-weight:700; }
+.role-mark { flex:none; } .lane-best .role-mark .deck-mark,.lane-best strong { fill:var(--best); color:var(--best); } .lane-last .role-mark .deck-mark,.lane-picked .role-mark .deck-mark,.lane-last strong,.lane-picked strong { fill:var(--pearl); color:var(--pearl); } .lane-self .role-mark .deck-mark,.lane-self strong { fill:var(--athlete); color:var(--athlete); }
+.lane-label.is-empty .lane-what { color:var(--text-2); font-style:italic; }
+.race-scene .ov-clock { top:5px; } .race-scene .ov-clock .num { font-size:24px; }
+.ov-where { position:absolute; top:5px; right:var(--margin); display:flex; flex-direction:column; align-items:flex-end; pointer-events:none; }
+.ov-where .num { font-size:20px; font-weight:var(--fw-semi); line-height:26px; }
+.picked-back { margin:2px 0 8px; min-height:44px; }
+.marks { display:flex; gap:6px; margin:2px 0 0; }
+.mark { flex:1 1 0; min-width:0; min-height:44px; border:1px solid var(--rule-strong); border-radius:12px; font-size:.92rem; font-weight:620; font-variant-numeric:tabular-nums; color:var(--text); }
+.mark[aria-pressed="true"] { background:var(--text); color:var(--bg); border-color:transparent; }
+.mark-auto { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:2px; color:var(--text-2); font-size:.9rem; }
+.switch { flex:none; width:38px; height:22px; padding:2px; border-radius:12px; background:var(--rule-strong); box-sizing:border-box; transition:background var(--dur-fast); }
+.switch i { display:block; width:18px; height:18px; border-radius:50%; background:var(--text); transition:transform var(--dur-fast); }
+.mark-auto[aria-checked="true"] { color:var(--text); } .mark-auto[aria-checked="true"] .switch { background:#4f9a5f; } .mark-auto[aria-checked="true"] .switch i { transform:translateX(16px); }
+.mark-card { margin:8px 0 14px; padding:14px; border-radius:16px; background:var(--surface); }
+.mark-card h2 { margin:0 0 6px; font-size:1.15rem; letter-spacing:-.01em; }
+.mark-card table { width:100%; border-collapse:collapse; table-layout:fixed; }
+.mark-card th,.mark-card td { padding:8px 8px 8px 0; text-align:left; vertical-align:top; border-bottom:1px solid var(--rule); font-weight:400; font-size:.92rem; line-height:1.35; overflow-wrap:anywhere; }
+.mark-card thead th:first-child { width:39%; }
+.mark-card thead th { padding:0 8px 4px 0; color:var(--text-3); font-size:.78rem; }
+.mark-card small { display:block; color:var(--text-2); font-size:.78rem; line-height:1.35; }
+.mark-who { display:flex; align-items:center; gap:5px; font-weight:650; }
+.mark-card .role-mark .deck-mark,.strategy-key .role-mark .deck-mark { fill:var(--text); } .strategy-key .role-mark { margin-right:7px; }
+.mark-card strong { font-weight:650; } .mark-card strong.is-up { color:var(--athlete); } .mark-card .is-none { color:var(--text-2); font-weight:450; }
+.mark-say { margin:10px 0 0; line-height:1.45; font-size:.95rem; }
+.mark-card .btn { width:100%; margin-top:12px; min-height:48px; }
+.fs-more { margin:4px 0 0; font-size:1rem; color:var(--text-2); }
+.who-note { margin:12px 0 0; font-size:.9rem; line-height:1.45; color:var(--text-2); }
+@media (max-width:359px) {
+  .race-scene .lane-label { font-size:11.5px; gap:6px; padding:0 12px; } .lane-who { gap:4px; } .lane-who strong { font-size:11.5px; } .lane-now,.lane-flag { font-size:11px; } .lane-rate { display:none; }
+  .mark { font-size:.86rem; } .mark-card { padding:12px 10px; } .mark-card th,.mark-card td { font-size:.85rem; }
+}
+
+/* ---------- Photo review: what was read, then what he confirmed ---------- */
+.read-total { display:flex; gap:8px; margin:10px 0 0; }
+.read-splits { display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; margin:8px 0 0; }
+.read-value { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; flex:1 1 0; min-width:0; min-height:54px; padding:7px 4px; border:1px solid var(--rule); border-radius:12px; background:var(--bg); }
+.read-value small { color:var(--text-2); font-size:.76rem; line-height:1.3; }
+.read-value strong { font-size:1.06rem; font-weight:650; letter-spacing:-.01em; }
+.read-total .read-value strong { font-size:1.45rem; letter-spacing:-.02em; }
+.read-total .is-time { flex-grow:1.2; }
+.read-value.bad { border-color:var(--warn); }
+.read-title { margin:16px 0 0; font-weight:650; }
+.read-splits .split-in { text-align:center; } .read-splits .split-in .input { text-align:center; min-height:48px; color:var(--text); }
+.photo-tools .field-msg { text-align:left; }
+.date-source { margin:8px 0 12px; }
+.confirmed-row { display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 10px; margin:6px 0 0; padding:12px 14px; border-radius:14px; background:var(--bg); outline:none; }
+.confirmed-row p { margin:0; } .confirmed-row strong { display:block; font-size:1.3rem; letter-spacing:-.02em; } .confirmed-row span { color:var(--text-2); font-size:.9rem; }
+.confirmed-row .btn-text { grid-column:2; grid-row:1 / span 2; min-height:44px; }
+.confirmed-tag { display:flex; align-items:center; gap:5px; color:var(--athlete); font-size:.86rem; font-weight:600; }
+.story-card { margin:16px 0 0; padding:13px 14px; border-radius:14px; background:var(--surface-2); text-align:left; }
+.story-card h3 { margin:0 0 6px; font-size:1rem; font-weight:680; }
+.story-card p { margin:0 0 7px; font-size:.95rem; line-height:1.45; }
+.story-card .story-source { margin:9px 0 0; color:var(--text-2); font-size:.83rem; }
+.saved-story .story-card { margin:8px 0 14px; }

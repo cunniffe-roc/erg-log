@@ -4,11 +4,15 @@
 //  - His app (the default): one profile, filled from the logbook file he loads, saved on this
 //    phone under its own key with a schema number.
 //  - Demo mode (?demo, ?profile=… or ?scenario=…): the fictional athlete for reviews and
-//    screenshots, plus the local private fixture when it exists. Saved under a separate key.
+//    screenshots. It knows nothing about his app or his results. Saved under a separate key.
+//
+// Saving is honest: `commit` writes a change to this phone first and only then makes it the log on screen.
+// When the write fails nothing has changed, the caller keeps its draft, and the change waits in
+// `state.unsaved` to be tried again. A saved log that can't be read is never written over.
 
 import { todayISO, daysBetween, addDays } from '../domain/time.js';
-import { ALEX_META, ALEX_TARGETS, ALEX_SCANS, alexWorkouts } from '../data/alex.js';
-import { emptyProfile, persistable, migrateSaved, parseLogbook, mergeLogbook } from '../domain/logbook.js';
+import { ALEX_META, ALEX_TARGETS, ALEX_SCANS, DEMO_SCENARIO, alexWorkouts } from '../data/alex.js';
+import { emptyProfile, persistable, readSaved, parseLogbook, mergeLogbook } from '../domain/logbook.js';
 
 const NS = 'pace-demo:v4'; // demo mode
 const APP_NS = 'pace-app:v1'; // his app
@@ -19,8 +23,9 @@ export const state = {
   today: todayISO(),
   demo: false,
   shot: false, // screenshot mode: fresh data, nothing persisted
-  persistent: true,
-  privateFixture: null,
+  persistent: true, // false only where nothing is meant to be kept (screenshots, a demo without storage)
+  blocked: null, // his saved log is there but can't be used: 'unreadable' | 'damaged' | 'newer'
+  unsaved: [], // changes this phone refused: [{ key, change, retry }]
   profiles: {},
   app: { activeProfile: 'pace', motion: 'system', largeText: false },
   ui: {
@@ -32,6 +37,7 @@ export const state = {
     opponentId: {},
     logFilter: 'all',
     raceTable: false,
+    stopAtMarks: false,
     toast: null,
     sceneW: 390,
     previewH: 260,
@@ -52,7 +58,10 @@ export function subscribe(fn) {
 
 let scheduled = false;
 export function changed({ persist = true } = {}) {
-  if (persist) save();
+  if (persist) {
+    state.unsaved = state.unsaved.filter((x) => x.key !== 'settings');
+    if (!save()) refuse({ key: 'settings', change: () => {}, retry: () => changed() });
+  }
   if (scheduled) return;
   scheduled = true;
   queueMicrotask(() => {
@@ -89,25 +98,8 @@ function alexProfile(scenario = 'default') {
   };
 }
 
-function privateProfile(fx) {
-  return {
-    meta: fx.meta,
-    workouts: JSON.parse(JSON.stringify(fx.workouts)),
-    targets: JSON.parse(JSON.stringify(fx.targets || {})),
-    showTarget: fx.showTarget !== false,
-    confirmed: {}, // session only: review answers are never auto-saved
-    review: fx.review || [],
-    scans: fx.review || [],
-    scenario: null,
-    seededOn: null,
-    nextSeq: 10000,
-  };
-}
-
 export function freshProfile(id, scenario) {
-  if (id === 'alex') return alexProfile(scenario);
-  if (id === 'pace' && state.privateFixture) return privateProfile(state.privateFixture);
-  return null;
+  return id === 'alex' ? alexProfile(scenario) : null;
 }
 
 /** Load a scenario for the fictional profile instantly. */
@@ -126,21 +118,169 @@ export function resetProfileUi(id) {
 }
 
 /**
- * Load a logbook file's text into his profile. Returns a summary for the screen, or { ok:false, error }.
- * Nothing is changed when the file can't be used.
+ * What loading a file would do, with nothing changed yet. `conflicts` are the rows that are already here with a
+ * different result: { id, mine, theirs, facts }.
  */
-export function importLogbookText(text) {
+export function checkLogbookText(text) {
+  const parsed = parseLogbook(text);
+  if (!parsed.ok) return parsed;
+  return { ok: true, conflicts: mergeLogbook(state.blocked ? emptyProfile() : profile(), parsed.logbook).conflicts };
+}
+
+/**
+ * Load a logbook file's text into his profile and save it. Returns a summary for the screen, or
+ * { ok: false, error }. Rows already here stay as they are unless their ids are in `accept`.
+ * Nothing is changed when the file can't be used or this phone can't save it.
+ */
+export function importLogbookText(text, { accept = [], retry = () => importLogbookText(text, { accept }) } = {}) {
   const parsed = parseLogbook(text);
   if (!parsed.ok) return parsed;
   const id = pid();
-  const m = mergeLogbook(state.profiles[id], parsed.logbook);
-  state.profiles[id] = m.profile;
+  const was = state.blocked;
+  if (was && !setDamagedAside()) return { ok: false, error: CANT_SAVE };
+  let m;
+  const merge = (p) => {
+    m = mergeLogbook(p, parsed.logbook, { accept });
+    Object.assign(p, m.profile);
+  };
+  if (!commit(merge, { key: 'import', retry })) {
+    state.blocked = was;
+    return { ok: false, unsaved: true, error: CANT_SAVE };
+  }
   resetProfileUi(id);
-  return { ok: true, added: m.added, updated: m.updated, unchanged: m.unchanged, skippedDeleted: m.skippedDeleted, skipped: parsed.skipped };
+  const { added, updated, unchanged, keptDeleted, skippedDeleted, noteReviews } = m;
+  return { ok: true, added, updated, unchanged, kept: m.conflicts.length, keptDeleted, skippedDeleted, noteReviews, skipped: parsed.skipped };
 }
 
 // ---------- Persistence ----------
 
+export const CANT_SAVE = 'Couldn’t save on this phone.';
+
+const profileKey = (id) => (state.demo ? `${NS}:profile:${id}` : `${APP_NS}:profile`);
+const prefsKey = () => `${state.demo ? NS : APP_NS}:app`;
+/** Is anything meant to be kept right now? */
+const keeping = () => state.ready && state.persistent && !state.shot;
+
+function write(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false; // full, blocked or unavailable: what was stored before is still there
+  }
+}
+
+function forStorage(p) {
+  if (!state.demo) return persistable(p);
+  const { workouts, targets, showTarget, scenario, seededOn, nextSeq } = p;
+  return { workouts, targets, showTarget, scenario, seededOn, nextSeq };
+}
+
+const writeProfile = (id, p) => !keeping() || (!state.blocked && write(profileKey(id), forStorage(p)));
+
+/** Write everything as it is now. True when it is all safely stored (or nothing is meant to be). */
+export function save() {
+  if (!keeping()) return true;
+  if (state.blocked) return false;
+  const ids = state.demo ? Object.keys(state.profiles) : ['pace'];
+  const logs = ids.map((id) => writeProfile(id, state.profiles[id])).every(Boolean);
+  return write(prefsKey(), state.app) && logs;
+}
+
+const refuse = (job) => {
+  state.unsaved = [...state.unsaved.filter((x) => x.key !== job.key), job];
+};
+
+/**
+ * Change his log and write it, or change nothing. `change(p)` gets a copy to alter (by assigning its fields,
+ * never by editing what they hold). Returns false when this phone couldn't save it: the change then waits
+ * under `job.key`, and `job.retry` runs the whole action again.
+ */
+export function commit(change, job) {
+  const id = pid();
+  const next = { ...state.profiles[id] };
+  change(next);
+  if (!writeProfile(id, next)) {
+    refuse({ ...job, change });
+    return false;
+  }
+  state.profiles[id] = next;
+  state.unsaved = state.unsaved.filter((x) => x.key !== job.key);
+  dropUndo(); // an older Undo must not reach past this change
+  return true;
+}
+
+/** Try everything this phone refused again, in order. Whatever fails again waits again. */
+export function retryUnsaved() {
+  const jobs = state.unsaved;
+  state.unsaved = [];
+  jobs.forEach((job) => job.retry());
+}
+
+/** His log with the waiting changes in it, for a copy he can keep somewhere else. */
+export function withUnsaved() {
+  const p = { ...profile() };
+  state.unsaved.forEach((job) => job.change(p));
+  return p;
+}
+
+export function dropUndo() {
+  state.session.undo = null;
+  if (state.ui.toast?.undo) state.ui.toast = null;
+}
+
+/** Take back the last change. `revert(p)` touches only the row it is about. False when it couldn't be saved. */
+export function undoLast(retry) {
+  const u = state.session.undo;
+  if (!u || u.profileId !== pid()) return null;
+  return commit(u.revert, { key: 'undo', retry: () => { state.session.undo = u; retry?.(); } }) ? u : false;
+}
+
+/**
+ * His saved log, read without writing anything: a missing one is not the same as one that can't be read.
+ * { status: 'missing' | 'ok' | 'unreadable' | 'damaged' | 'newer', profile?, text? }
+ */
+function readStored() {
+  let text;
+  try {
+    text = localStorage.getItem(`${APP_NS}:profile`);
+  } catch {
+    return { status: 'unreadable' };
+  }
+  return text == null ? { status: 'missing' } : { ...readSaved(text), text };
+}
+
+function openStored() {
+  const r = readStored();
+  state.blocked = r.status === 'ok' || r.status === 'missing' ? null : r.status;
+  state.profiles.pace = r.profile || emptyProfile();
+  return !state.blocked;
+}
+
+/** Look again at a log that couldn't be used. True once it opens. */
+export const reopen = () => openStored();
+
+/** The saved text exactly as it is on this phone, for a copy. Null when it can't be read at all. */
+export const storedText = () => readStored().text ?? null;
+
+/** Before a backup takes the place of a damaged log, keep the damaged text under a name of its own. */
+function setDamagedAside() {
+  const { status, text } = readStored();
+  if (status !== 'damaged') return false;
+  try {
+    const key = `${APP_NS}:profile:damaged`;
+    const free = localStorage.getItem(key);
+    const to = free == null || free === text ? key : `${key}-${Date.now()}`;
+    localStorage.setItem(to, text);
+    if (localStorage.getItem(to) !== text) return false;
+  } catch {
+    return false;
+  }
+  state.blocked = null;
+  return true;
+}
+
+/** The demo's storage, or null when this browser has none. */
 function storage() {
   try {
     const k = `${NS}:probe`;
@@ -152,27 +292,9 @@ function storage() {
   }
 }
 
-export function save() {
-  if (!state.persistent || state.shot || !state.ready) return;
-  const ls = storage();
-  if (!ls) return;
-  if (!state.demo) {
-    ls.setItem(`${APP_NS}:app`, JSON.stringify(state.app));
-    ls.setItem(`${APP_NS}:profile`, JSON.stringify(persistable(state.profiles.pace)));
-    return;
-  }
-  ls.setItem(`${NS}:app`, JSON.stringify(state.app));
-  for (const [id, p] of Object.entries(state.profiles)) {
-    const { workouts, targets, showTarget, scenario, seededOn, nextSeq } = p;
-    ls.setItem(`${NS}:profile:${id}`, JSON.stringify({ workouts, targets, showTarget, scenario, seededOn, nextSeq }));
-  }
-}
-
 function loadSaved(key) {
-  const ls = storage();
-  if (!ls) return null;
   try {
-    return JSON.parse(ls.getItem(key) || 'null');
+    return JSON.parse(localStorage.getItem(key) || 'null');
   } catch {
     return null;
   }
@@ -198,7 +320,10 @@ export function clearStorage() {
 export async function boot({ params }) {
   state.shot = params.has('shot');
   state.demo = params.has('demo') || params.has('profile') || params.has('scenario');
-  state.persistent = !!storage() && !state.shot;
+  // His app always means to keep what he saves: if it can't, it says so. The demo may run without storage.
+  state.persistent = !state.shot && (!state.demo || !!storage());
+  state.blocked = null;
+  state.unsaved = [];
   if (state.demo) await bootDemo(params);
   else await bootApp(params);
   if (params.get('motion')) state.app.motion = params.get('motion');
@@ -213,8 +338,7 @@ async function bootApp(params) {
   if (state.persistent) {
     const app = loadSaved(`${APP_NS}:app`);
     if (app && typeof app === 'object') Object.assign(state.app, app, { activeProfile: 'pace' });
-    const saved = migrateSaved(loadSaved(`${APP_NS}:profile`));
-    if (saved) state.profiles.pace = saved;
+    openStored();
   }
   // Screenshot and test hook: ?shot&logbook=<same-site path> loads a logbook file in memory only.
   const lb = params.get('logbook');
@@ -229,15 +353,8 @@ async function bootApp(params) {
 }
 
 async function bootDemo(params) {
-  try {
-    const mod = await import('../../private/pace.local.js');
-    state.privateFixture = mod.default;
-  } catch {
-    state.privateFixture = null; // distributable build or missing file: fictional profile only
-  }
-
-  state.profiles = { alex: alexProfile(params.get('scenario') || 'default') };
-  if (state.privateFixture) state.profiles.pace = privateProfile(state.privateFixture);
+  // The fictional athlete only. The demo never looks for, imports or asks about anyone's real results.
+  state.profiles = { alex: alexProfile(params.get('scenario') || DEMO_SCENARIO) };
 
   if (state.persistent) {
     const ls = storage();
@@ -262,9 +379,7 @@ async function bootDemo(params) {
     }
   }
 
-  // Demo opens on the fictional profile unless asked for the private one.
-  const wanted = params.get('profile') || (state.persistent && loadSaved(`${NS}:app`) ? state.app.activeProfile : null) || 'alex';
-  state.app.activeProfile = state.profiles[wanted] ? wanted : 'alex';
+  state.app.activeProfile = 'alex';
 }
 
 export const NAMESPACE = NS;

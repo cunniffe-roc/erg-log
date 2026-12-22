@@ -1,14 +1,15 @@
-// Logbook: history grouped by local date, filter, detail, edit, delete with undo, repeat.
+// My rows, newest first. Other activities have their own list.
 import { html, raw, cx } from '../lib/html.js';
-import { state, profile, pid, changed } from '../state/store.js';
+import { state, profile, pid, changed, commit } from '../state/store.js';
 import { app } from '../state/app.js';
-import { KINDS, KIND_ORDER, BENCHMARKS, sortWorkouts, workoutTitle, segments, isBenchmark, avgPaceMs } from '../domain/model.js';
-import { recordStatus, personalBest } from '../domain/metrics.js';
-import { fmtDuration, fmtPace, fmtSec, fmtMeters, fmtDateRel, fmtDateLong } from '../domain/time.js';
+import { BENCHMARKS, sortWorkouts, workoutTitle, segments, isBenchmark, avgPaceMs } from '../domain/model.js';
+import { raceChoices } from '../domain/duel.js';
+import { personalBest } from '../domain/metrics.js';
+import { isRow, rowName, rowValue, rowCount, when } from '../domain/rowing.js';
+import { noteWaiting } from '../domain/logbook.js';
+import { fmtDuration, fmtPace, fmtSec, fmtMeters, fmtDateLong } from '../domain/time.js';
 import { header, sheet } from './common.js';
 import { icon, KIND_ICON } from './icons.js';
-
-const FILTERS = [['all', 'All'], ['tests', 'Tests'], ...KIND_ORDER.map((k) => [k, KINDS[k].label])];
 
 export function mins(ms) {
   const m = Math.round(ms / 60000);
@@ -48,62 +49,38 @@ export function metricLine(w) {
   return bits.join(' · ');
 }
 
-function tags(w, ws) {
-  const k = benchKey(w);
-  const t = [];
-  if (k) {
-    t.push(['test', 'Test']);
-    // "Best" goes on his current best only, never on a result that has since been beaten.
-    if (personalBest(ws, k)?.id === w.id && ws.filter((x) => isBenchmark(x, k)).length > 1) t.push(['record', 'Best']);
-  } else if (w.kind === 'erg') t.push(['practice', 'Practice']);
-  if (w.source === 'scan') t.push(['scan', 'From scan']);
-  if (w.source === 'pm5') t.push(['scan', 'PM5']);
-  if (w.source === 'pm5-edited') t.push(['scan', 'PM5 · edited']);
-  return t;
-}
-
 export function logScreen() {
-  const p = profile();
-  const f = state.ui.logFilter;
-  const all = sortWorkouts(p.workouts).reverse();
-  const list = all.filter((w) => (f === 'all' ? true : f === 'tests' ? !!benchKey(w) : w.kind === f));
-  const groups = [];
-  for (const w of list) {
-    const g = groups[groups.length - 1];
-    if (g && g.date === w.date) g.items.push(w);
-    else groups.push({ date: w.date, items: [w] });
-  }
-  return html`${header(p, { title: 'Logbook' })}
-    <div class="row-actions tight">
-      <button class="btn btn-quiet" data-act="add">${icon('add', { size: 20 })}Log a piece</button>
-      <button class="btn btn-quiet" data-act="nav" data-tab="progress">${icon('progress', { size: 20 })}Progress</button>
+  const p=profile(), all=sortWorkouts(p.workouts).reverse();
+  const rows=all.filter(isRow),other=all.filter(w=>!isRow(w));
+  const showOther=state.ui.logFilter==='other' && other.length>0;
+  const list=showOther?other:rows;
+  const bestIds=new Set(Object.keys(BENCHMARKS).map(k=>personalBest(rows,k)?.id));
+  const add=html`<button class="btn btn-quiet mini-add" data-act="add">${icon('add',{size:18})}Add a row</button>`;
+  return html`${header(p,{title:'My rows',right:rows.length?add:null})}
+    ${list.length ? html`<div class="list-caption">
+      <span>${showOther?'Other activities':`${rowCount(rows.length)} · Newest first`}</span>
+      ${other.length ? html`<button class="btn-text" data-act="filter" data-value="${showOther?'all':'other'}">${showOther?'Show rows':'Other activities'}</button>` : ''}
     </div>
-    <div class="chip-row scroll" role="radiogroup" aria-label="Filter by activity">
-      ${FILTERS.map(
-        ([k, label]) => html`<button class="${cx('chip', f === k && 'on')}" role="radio" aria-checked="${String(f === k)}" data-act="filter" data-value="${k}">
-          ${KIND_ICON[k] ? icon(KIND_ICON[k], { size: 18 }) : ''}${label}</button>`,
-      )}
-    </div>
-    ${!list.length
-      ? html`<p class="body-2 empty-line">${all.length ? 'Nothing logged for this filter.' : 'Nothing logged yet.'}</p>`
-      : groups.map(
-          (g) => html`<section class="log-day" data-key="day-${g.date}">
-            <h2 class="log-date">${fmtDateRel(g.date, state.today)}</h2>
-            <ul class="log-list">
-              ${g.items.map(
-                (w) => html`<li data-key="w-${w.id}"><button class="log-row" data-act="open" data-overlay="detail" data-param="${w.id}">
-                  <span class="log-ic">${icon(KIND_ICON[w.kind], { size: 22 })}</span>
-                  <span class="log-main"><span class="log-title">${workoutTitle(w)}</span>
-                    <span class="log-metric num">${metricLine(w)}</span>
-                    <span class="log-tags">${tags(w, p.workouts).map(([c, t]) => html`<span class="tag tag-${c}">${t}</span>`)}</span>
-                  </span>
-                  ${icon('chevron', { size: 18 })}
-                </button></li>`,
-              )}
-            </ul>
-          </section>`,
-        )}
-    <p class="persist-note">${icon('info', { size: 16 })}${!state.persistent ? 'Not saved: this session lives in memory only.' : state.demo ? 'Saved in this browser only, separately for each demo profile.' : 'Saved on this phone only. Settings › Save a backup keeps a copy.'}</p>`;
+    <ul class="quiet-list">
+    ${list.map(w=>html`<li data-key="w-${w.id}">
+      <button class="row-link" data-act="open" data-overlay="detail" data-param="${w.id}">
+        <span class="row-left">
+          <span>${isRow(w)?rowName(w):workoutTitle(w)}</span>
+          <small class="row-when">${when(w.date,state.today)}${w.distanceM && w.durationMs && !benchKey(w) && isRow(w)?` · ${w.kind==='water'?mins(w.durationMs):fmtDuration(w.durationMs).replace(/\.0$/,'')}`:''}</small>
+          ${noteWaiting(p,w) ? html`<small class="row-note waiting">${icon('edit',{size:14})}<span>Another note to check</span></small>`
+            : w.note && isRow(w) ? html`<small class="row-note">${icon('edit',{size:14})}<span><span class="sr">Note: </span>${w.note}</span></small>` : ''}
+        </span>
+        <span class="row-right num">
+          ${isRow(w)?rowValue(w):metricLine(w)}
+          ${bestIds.has(w.id) && benchKey(w)?html`<small>Best</small>`:''}
+        </span>
+        ${icon('chevron',{size:18})}
+      </button>
+    </li>`)}
+    </ul>` : html`<div class="progress-empty"><h2>My first row</h2><p>Save a row and you can find it here.</p>${add}</div>`}
+    ${!list.length && other.length ? html`<button class="disclosure" data-act="filter" data-value="other">Other activities ${icon('chevron',{size:16})}</button>` : ''}
+    <button class="disclosure" data-act="activity-list">${icon('add',{size:18})}Add another activity</button>
+    <p class="persist-note">${!state.persistent?'This preview resets when you reload.':state.unsaved.length?'Not everything is saved on this phone yet.':'Saved on this phone. Make a copy in Settings.'}</p>`;
 }
 
 export function detailSheet(id) {
@@ -111,11 +88,10 @@ export function detailSheet(id) {
   const w = p.workouts.find((x) => x.id === id);
   if (!w) return sheet({ id: 'detail', title: 'Workout', body: html`<p class="body-2">This workout was removed.</p>` });
   const k = benchKey(w);
+  const choices = raceChoices(p.workouts,w);
   const segs = segments(w);
-  const rs = k ? recordStatus(p.workouts, k, w.id) : null;
+
   const rows = [
-    ['Date', fmtDateLong(w.date)],
-    w.kind === 'erg' ? ['Type', w.mode === 'test' ? `Test · ${BENCHMARKS[w.protocol]?.label ?? 'distance'}` : `Practice${w.protocol === 'intervals' ? ' · intervals' : ''}`] : null,
     w.durationMs ? ['Time', w.kind === 'erg' ? fmtDuration(w.durationMs) : mins(w.durationMs)] : null,
     w.distanceM ? ['Distance', w.kind === 'bike' || w.kind === 'peloton' ? miles(w.distanceM) : fmtMeters(w.distanceM)] : null,
     w.kind === 'erg' && w.durationMs && w.distanceM ? ['Average', `${fmtPace(avgPaceMs(w))} /500 m`] : null,
@@ -123,12 +99,21 @@ export function detailSheet(id) {
     w.venue ? ['Where', w.venue] : null,
     w.effort ? ['Effort', `${w.effort} / 10`] : null,
     w.recoveryType ? ['Kind', w.recoveryType] : null,
-    w.note ? ['Note', w.note] : null,
+    w.note && !isRow(w) ? ['Note', w.note] : null,
   ].filter(Boolean);
   const body = html`
     <p class="detail-title">${raw(icon(KIND_ICON[w.kind], { size: 22 }).s)} ${workoutTitle(w)}</p>
-    ${rs ? html`<p class="body-2">${rs.status === 'baseline' ? 'First test of this kind here.' : rs.status === 'record' ? `${fmtSec(rs.deltaMs)} s faster than the best before it.` : rs.status === 'tie' ? 'Level with the best before it.' : `${fmtSec(rs.deltaMs)} s off the best before it.`}</p>` : ''}
     <dl class="detail-list">${rows.map(([a, b]) => html`<div><dt>${a}</dt><dd class="num">${b}</dd></div>`)}</dl>
+    ${isRow(w) ? html`<button class="strategy-item" data-act="strategy-edit" data-id="${w.id}">
+      <span class="strategy-key">Strategy &amp; notes<span>${w.note ? 'Edit note' : 'Add a note'}</span></span>
+      ${w.note ? html`<span class="strategy-copy">${w.note}</span>` : ''}
+    </button>` : ''}
+    ${noteWaiting(p, w) ? html`<div class="note-inbox" role="group" aria-label="Another note for this row">
+      <p><strong>Another note came with your logbook file.</strong> Yours is still here.</p>
+      <p class="strategy-copy">${noteWaiting(p, w).text}</p>
+      <div class="row-actions"><button class="btn btn-quiet" data-act="note-keep" data-id="${w.id}">Keep mine</button><button class="btn btn-quiet" data-act="note-use" data-id="${w.id}">Use this one</button></div>
+    </div>` : ''}
+    ${k && !choices.canRace ? html`<p class="plain-hint">This was your first ${BENCHMARKS[k].label} test in PACE. Open a later test to race it.</p>` : ''}
     ${w.exercises?.length
       ? html`<table class="cmp-table"><thead><tr><th scope="col">Exercise</th><th scope="col">Sets × reps</th><th scope="col">Load</th></tr></thead>
           <tbody>${w.exercises.map((e) => html`<tr><th scope="row">${e.name}</th><td class="num">${e.sets} × ${e.reps}</td><td class="num">${e.load ? `${e.load} ${e.unit}` : 'body weight'}</td></tr>`)}</tbody></table>`
@@ -137,29 +122,67 @@ export function detailSheet(id) {
       ? html`<table class="cmp-table"><thead><tr><th scope="col">To</th><th scope="col">Split</th><th scope="col">Pace</th></tr></thead>
           <tbody>${segs.map((s) => html`<tr><th scope="row" class="num">${fmtMeters(s.toM)}</th><td class="num">${fmtDuration(s.segMs)}</td><td class="num">${fmtPace(s.paceMs)}</td></tr>`)}</tbody></table>`
       : ''}`;
-  const footer = html`
-    ${k ? html`<button class="btn btn-quiet" data-act="replay-test" data-id="${w.id}">${icon('play', { size: 18 })}Replay</button>` : ''}
+  const footer = state.ui.confirmRemove===id ? html`<div class="dup" role="alert"><p>Delete this entry?</p><div class="row-actions"><button class="btn btn-quiet" data-act="keep-row">Keep</button><button class="btn btn-quiet danger" data-act="delete" data-id="${id}">Delete</button></div></div>` : html`
+    ${choices.canRace ? html`<button class="btn btn-primary detail-race" data-act="replay-test" data-id="${w.id}">${icon('play', { size: 18 })}${choices.even?'Even pace':'Watch race'}</button>` : ''}
+    <button class="icon-btn remove-entry" data-act="ask-remove" data-id="${w.id}" aria-label="Delete entry">${icon('trash',{size:19})}</button>
     <button class="btn btn-quiet" data-act="edit" data-id="${w.id}">${icon('edit', { size: 18 })}Edit</button>
-    <button class="btn btn-quiet" data-act="repeat" data-id="${w.id}">${icon('repeat', { size: 18 })}Repeat</button>
-    <button class="btn btn-quiet danger" data-act="delete" data-id="${w.id}">${icon('trash', { size: 18 })}Delete</button>`;
-  return sheet({ id: 'detail', title: fmtDateRel(w.date, state.today), body, footer });
+
+`;
+  return sheet({ id: 'detail', title: fmtDateLong(w.date), body, footer });
+}
+
+function answerNote(id, use) {
+  const n = profile().noteInbox?.[id];
+  if (!n) return;
+  commit((p) => {
+    if (use) p.workouts = p.workouts.map((w) => (w.id === id ? { ...w, note: n.text } : w));
+    p.noteInbox = { ...p.noteInbox, [id]: { ...n, done: true } }; // the same file never asks twice
+  }, { key: `note:${id}`, retry: () => answerNote(id, use) });
+  changed({ persist: false });
+}
+
+function remove(id) {
+  const p = profile();
+  const at = p.workouts.findIndex((x) => x.id === id);
+  if (at < 0) return;
+  const w = p.workouts[at];
+  const note = p.noteInbox?.[id];
+  const take = (q) => {
+    q.workouts = q.workouts.filter((x) => x.id !== id);
+    // Remembered so that loading a logbook file later never brings it back.
+    if (!state.demo) q.deletedIds = [...new Set([...(q.deletedIds || []), id])];
+    // A note still waiting for an answer goes with its row.
+    if (note) {
+      const { [id]: gone, ...rest } = q.noteInbox;
+      q.noteInbox = rest;
+    }
+  };
+  const ok = commit(take, { key: `delete:${id}`, retry: () => remove(id) });
+  state.ui.confirmRemove = null;
+  if (ok) {
+    state.session.undo = {
+      profileId: pid(), label: `deleted ${workoutTitle(w)}`,
+      revert: (q) => {
+        if (q.workouts.some((x) => x.id === id)) return;
+        q.workouts = [...q.workouts.slice(0, at), w, ...q.workouts.slice(at)];
+        if (q.deletedIds) q.deletedIds = q.deletedIds.filter((x) => x !== id);
+        if (note) q.noteInbox = { ...q.noteInbox, [id]: note };
+      },
+    };
+    if (state.ui.overlay === 'detail' && state.ui.overlayParam === id) app.closeOverlay();
+    app.showToast(`Deleted ${workoutTitle(w)}`, { undo: true });
+  }
+  changed({ persist: false });
 }
 
 export const logActions = {
+  'note-keep': ({ id }) => answerNote(id, false),
+  'note-use': ({ id }) => answerNote(id, true),
+  'ask-remove':({id})=>{state.ui.confirmRemove=id;changed({persist:false});},
+  'keep-row':()=>{state.ui.confirmRemove=null;changed({persist:false});},
   filter: (d) => {
     state.ui.logFilter = d.value;
     changed({ persist: false });
   },
-  delete: (d) => {
-    const p = profile();
-    const w = p.workouts.find((x) => x.id === d.id);
-    if (!w) return;
-    state.session.undo = { profileId: pid(), workouts: p.workouts, deletedIds: p.deletedIds, label: `deleted ${workoutTitle(w)}` };
-    p.workouts = p.workouts.filter((x) => x.id !== d.id);
-    // Remembered so that loading a logbook file later never brings it back.
-    if (!state.demo) p.deletedIds = [...new Set([...(p.deletedIds || []), d.id])];
-    app.closeOverlay();
-    app.showToast(`Deleted ${workoutTitle(w)}`, { undo: true });
-    changed();
-  },
+  delete: (d) => remove(d.id),
 };
