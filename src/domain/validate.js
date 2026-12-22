@@ -11,6 +11,7 @@ export const SPLIT_PATTERNS = {
     { key: '5x400', count: 5, lengthM: 400, label: '5 × 400 m' },
   ],
   '500': [{ key: '5x100', count: 5, lengthM: 100, label: '5 × 100 m' }],
+  '5k': [{ key: '5x1000', count: 5, lengthM: 1000, label: '5 × 1,000 m' }],
 };
 
 /** Validate a benchmark result time. */

@@ -25,6 +25,7 @@ import { openingMarkup, openingActions, syncOpening, giftPending } from './ui/op
 import { monitorSheet, monitorActions } from './ui/monitor.js';
 import { setupScreen, setupActions, loadSetup } from './ui/setup.js';
 import { recoveryScreen, recoveryActions } from './ui/recovery.js';
+import { progressionSheet, progressionActions } from './ui/progression.js';
 import { readSetup, isUntouched } from './domain/setup.js';
 import { app } from './state/app.js';
 
@@ -191,6 +192,8 @@ function overlayMarkup() {
       return settingsSheet();
     case 'opening':
       return openingMarkup(state.ui.overlayParam);
+    case 'progression':
+      return progressionSheet();
     default:
       return '';
   }
@@ -374,7 +377,7 @@ const actions = {
     state.drafts[pid()]=null;
     state.session.entryStartedAt = performance.now();
     formActions.ensureDraft();
-    if (d.test==='2k'||d.test==='500') formActions.actions['row-type']({value:d.test});
+    if (d.test==='2k'||d.test==='500'||d.test==='5k') formActions.actions['row-type']({value:d.test});
     openOverlay('add');
   },
   'see-entry': (d) => {
@@ -509,6 +512,7 @@ const actions = {
   ...setupActions,
   ...recoveryActions,
   ...monitorActions,
+  ...progressionActions,
 };
 
 // Shared helpers for UI modules.
@@ -552,6 +556,12 @@ document.addEventListener('change', (e) => {
   if (!el) return;
   const fn = actions[`change:${el.dataset.change}`];
   if (fn) fn(el, e);
+});
+
+// Hovering a chart dot shows its date and time, the same as tapping it.
+document.addEventListener('mouseover', (e) => {
+  const el = e.target.closest?.('[data-hover]');
+  if (el) actions[el.dataset.hover]?.(el.dataset, el, e);
 });
 
 document.addEventListener('pointerup', () => markLiveInput(null));

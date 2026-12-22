@@ -124,7 +124,8 @@ export function raceFrame(rm, tMs) {
   const ov = overviewMarkup({ W, distanceM: D, ds, tones: boats.map((b) => (b.tone === 'best' ? 'best' : b.tone)), checkpoints: marksFor(D) });
   const rateOf = (track) => (track.rate ? fmtRate(rateAt(track.rate, tMs)) : null);
   return {
-    markup: sc.markup, clock: fmtDuration(tMs), clockLabel: atFinish ? 'Real time' : 'Race clock', overview: ov,
+    // Stopped at a mark, the clock says exactly what the card says: recorded, about, or not recorded.
+    markup: sc.markup, clock: mark == null ? fmtDuration(tMs) : timeWords(timeAt(rm.athlete, mark)), clockLabel: atFinish ? 'Real time' : 'Race clock', overview: ov,
     where: `${Math.floor(dA + 1e-6).toLocaleString('en-US')} m`,
     status: rm.rivals.map((r) => laneStatus(rm, r, tMs, mark, W < 360)),
     rates: [...rm.rivals.map((r) => (r.workout && r.ownRate ? rateOf(r.track) : null)), rateOf(rm.athlete)],

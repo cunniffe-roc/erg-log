@@ -7,9 +7,10 @@ import { paceFor } from './time.js';
 export const BENCHMARKS = {
   '2k': { key: '2k', label: '2K', long: '2,000 m', distanceM: 2000, minMs: 5 * 60e3, maxMs: 15 * 60e3 },
   '500': { key: '500', label: '500 m', long: '500 m', distanceM: 500, minMs: 70e3, maxMs: 240e3 },
+  '5k': { key: '5k', label: '5K', long: '5,000 m', distanceM: 5000, minMs: 14 * 60e3, maxMs: 40 * 60e3 },
 };
 
-/** Display order (object key order would put '500' first). */
+/** Display order on the Progress tab (object key order would put '500' first). The 5K is on Progression only. */
 export const BENCHMARK_ORDER = ['2k', '500'];
 
 export const KINDS = {

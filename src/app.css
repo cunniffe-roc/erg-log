@@ -1183,3 +1183,33 @@ html.shot .rec-line { stroke-dashoffset: 0; }
 .story-card p { margin:0 0 7px; font-size:.95rem; line-height:1.45; }
 .story-card .story-source { margin:9px 0 0; color:var(--text-2); font-size:.83rem; }
 .saved-story .story-card { margin:8px 0 14px; }
+
+/* Progression: a white card on the water, like a swim-meet progression card. Faster is higher. */
+[data-key="sheet-progression"] .sheet-title { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+[data-key="sheet-progression"] .sheet-head .icon-btn { margin-left:auto; }
+.pg-dist, .pg-marks { margin:4px 0 10px; }
+.pg-marks .seg-btn { padding:0 6px; }
+.pg-card { background:#fff; color:#10202a; border-radius:18px; padding:16px 14px 14px; margin:6px 0 10px; }
+.pg-title { margin:0; font-size:var(--fs-lg); font-weight:700; letter-spacing:-.01em; color:#0b1a22; }
+.pg-best { margin:4px 0 4px; font-size:var(--fs-sm); line-height:1.4; color:#3d4f58; }
+.pg-best strong { color:#0b1a22; font-weight:700; }
+.pg-gold { display:inline-block; width:11px; height:11px; margin:0 7px 0 0; vertical-align:-1px; border-radius:50%; background:#f2b200; box-shadow:inset 0 0 0 1.5px #8a6400; }
+.pg-chart { position:relative; margin:6px 0 0; }
+.pg-svg { display:block; overflow:visible; }
+.pg-grid { stroke:#e6ebee; stroke-width:1; }
+.pg-ylab, .pg-xlab { fill:#5b6b73; font-family:var(--font); font-size:var(--fs-xs); font-variant-numeric:tabular-nums; }
+.pg-line { fill:none; stroke:#2563eb; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:1; stroke-dashoffset:0; animation:pg-draw .8s ease-out both; }
+@keyframes pg-draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+html.reduce-motion .pg-line { animation:none; stroke-dasharray:none; }
+.pg-guide { stroke:#2563eb; stroke-opacity:.4; stroke-width:1; stroke-dasharray:3 3; }
+.pg-dot { fill:#2563eb; stroke:#fff; stroke-width:2; }
+.pg-dot.is-best { fill:#f2b200; stroke:#8a6400; stroke-width:1.5; }
+.pg-dot.is-sel { stroke:#0b1a22; stroke-width:2.5; }
+.pg-hits { position:absolute; inset:0; margin:0; padding:0; list-style:none; }
+.pg-hit { position:absolute; width:44px; height:44px; margin:-22px 0 0 -22px; border-radius:50%; background:transparent; }
+.pg-hit:focus-visible { outline:2px solid #2563eb; outline-offset:-8px; }
+.pg-detail { margin:2px 0 0; min-height:1.45em; font-size:var(--fs-sm); color:#5b6b73; }
+.pg-detail.on { color:#10202a; }
+.pg-missing { margin:6px 0 0; font-size:var(--fs-sm); color:#5b6b73; }
+.pg-empty { margin:30px 0 32px; text-align:center; font-size:var(--fs-md); color:#3d4f58; }
+.lake-links { display:flex; justify-content:center; flex-wrap:wrap; column-gap:26px; }

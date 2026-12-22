@@ -9,6 +9,7 @@ import { openingModel } from '../domain/opening.js';
 import { ledger, testKey, encouragement, rowValue, rowName, when } from '../domain/rowing.js';
 import { header } from './common.js';
 import { icon } from './icons.js';
+import { hasProgression } from './progression.js';
 
 export function heroTime(ms) {
   const t = fmtDuration(ms);
@@ -132,6 +133,7 @@ export function todayScreen() {
   const headline=w ? rowValue(w) : 'Let’s row';
   const lastTest=rows.slice().reverse().find(testKey);
   const options=raceChoices(p.workouts,lastTest);
+  const prog=hasProgression(p.workouts);
   const paint = html`<button class="paint" title="Change my blade" data-act="paint" aria-label="Blade color ${blade()[0]}. Tap to change">
     <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><g transform="rotate(40 18 18)">
     <path d="M18 34V13" stroke="#eaf4f2" stroke-width="2.5"/><path d="M11 3H24V14L18 21L11 14Z" fill="var(--paint)"/><path d="M11 7L24 12V15L11 10Z" fill="#06212e"/><path d="M11 11L23 16L21 18L11 14Z" fill="#fff"/></g></svg>
@@ -153,9 +155,12 @@ export function todayScreen() {
     </div>`}
     <div class="regatta" data-opaque="skiff">${single()}</div>
     <div class="lake-actions">
-      ${options.canRace ? html`<button class="rewatch" data-act="replay-test" data-id="${lastTest.id}">
-        ${icon('play',{size:18})} ${options.even?'See even pace':lastTest.id===w?.id?'Watch my race':'Watch my last race'}
-      </button>` : ''}
+      ${options.canRace || prog ? html`<div class="lake-links">
+        ${options.canRace ? html`<button class="rewatch" data-act="replay-test" data-id="${lastTest.id}">
+          ${icon('play',{size:18})} ${options.even?'See even pace':lastTest.id===w?.id?'Watch my race':'Watch my last race'}
+        </button>` : ''}
+        ${prog ? html`<button class="rewatch pg-open" data-act="open" data-overlay="progression">${icon('progress',{size:18})} Progression</button>` : ''}
+      </div>` : ''}
       <button class="btn btn-primary lake-add" data-act="add">${icon('add',{size:22})} Add a row</button>
       ${!w && !state.demo && !p.workouts.length ? html`<label class="btn btn-quiet file-btn">Load logbook file<input type="file" accept=".json,application/json" data-change="lb-file" class="sr" /></label>` : ''}
     </div>

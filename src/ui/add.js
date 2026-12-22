@@ -133,6 +133,9 @@ function lostText(lost, from) {
   return `${what} came with ${came}. ${lost.splits ? 'They' : 'It'} won’t be saved with these numbers.`;
 }
 
+/** Splits read from the photo, still part of the row. */
+const readSplitsInUse = (d) => !!d.readSplits?.length && !d.splitsOut;
+
 /** "Correct" belongs to these exact values: change one, and it has to be said again. */
 const confirmKey = (d, w) => JSON.stringify([w.distanceM ?? null, w.durationMs ?? null, w.date || null, d.readSplits ? (w.splits || []).map((x) => [x.atM, x.segMs]) : null]);
 
@@ -278,7 +281,7 @@ function chips(name, options, value, { label, act = 'f-set' } = {}) {
   </div>`;
 }
 
-const TEST_NAMES = { '2k': '2K test', 500: '500 m test' };
+const TEST_NAMES = { '2k': '2K test', 500: '500 m test', '5k': '5K test' };
 
 /** Meters (a test has its own) and time. */
 function numberFields(d, E, isTest) {
@@ -386,13 +389,14 @@ export function addSheet() {
   const dup = d.dupOf ? p.workouts.find((w) => w.id === d.dupOf) : null;
   const fast = d.check === 'fast' && ev.workout.kind === 'erg' && ev.workout.mode === 'test' ? surprisinglyFast(p.workouts, ev.workout, ev.workout.protocol, { ignoreId: d.editingId }) : null;
   const isTest = d.kind === 'erg' && d.mode === 'test';
-  const confirmed=d.photo && !ev.errors.confirm && !ev.errors.splits;
+  // Splits he types himself aren't part of the reading: an unfinished one is shown where he types it, and never undoes Correct.
+  const confirmed=d.photo && !ev.errors.confirm && !(ev.errors.splits && readSplitsInUse(d));
   const title=d.photo ? (confirmed ? 'Your row' : 'Check your row') : d.editingId ? (d.kind==='erg' ? 'Edit row' : 'Edit activity') : d.kind==='erg' ? 'Add a row' : 'Add activity';
   const erg=d.kind==='erg';
   // From a photo: only a 2K or a 500 m can be a test, and he says which it was.
   const option=d.photo ? (isTest ? d.protocol : testFor(ev.workout)) : null;
   const asking=d.askType && option;
-  const types=d.photo ? (option && confirmed ? ['practice',option] : []) : ['practice','2k','500'];
+  const types=d.photo ? (option && confirmed ? ['practice',option] : []) : ['practice','2k','500','5k'];
   const selection=asking ? null : isTest ? d.protocol : 'practice';
   const date=d.dateChoice==='choose' ? '' : ev.workout.date;
   const whenLabel=date ? when(date,state.today) : 'Choose date';
@@ -742,6 +746,8 @@ export const formActions = {
       if(!dr?.photo)return;
       const ev=evaluate(dr,profile());
       const {type,confirm,...wrong}=ev.errors;
+      // Splits he is still typing are his own, not the photo's: they don't stand in the way of Correct.
+      if(!readSplitsInUse(dr)){ delete wrong.splits; delete wrong.splitItems; }
       dr.showErrors=Object.keys(wrong).length>0;
       if(!dr.showErrors){
         dr.confirmed=confirmKey(dr,ev.workout); dr.editNumbers=false;
@@ -760,6 +766,8 @@ export const formActions = {
       const dr=draft();
       if(!dr?.photo)return;
       const {distanceM}=evaluate(dr,profile()).workout;
+      // Splits he typed wait for the same answer again, instead of being cleared with the question.
+      if(dr.protocol && dr.splitPattern && !dr.readSplits) Object.assign(dr,{cachedSplits:{protocol:dr.protocol,splitPattern:dr.splitPattern,splits:dr.splits.slice()}},splitFields(null));
       Object.assign(dr,{confirmed:null,kept:dr.askType?null:dr.protocol || 'practice',askType:true,mode:'practice',protocol:null,distText:distanceM?String(distanceM):dr.distText});
       changed({persist:false});
     },
@@ -804,7 +812,7 @@ export const formActions = {
     'strategy-save':()=>saveNote(state.session.strategy),
     'row-type': ({value}) => {
       const dr=draft();
-      if(!dr || !['2k','500','practice'].includes(value)) return;
+      if(!dr || !['2k','500','5k','practice'].includes(value)) return;
       if(dr.monitor && value!=='practice' && BENCHMARKS[value].distanceM!==evaluate(dr,profile()).workout.distanceM) return;
       const prior=dr.protocol;
       dr.askType=false;

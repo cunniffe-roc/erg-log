@@ -40,6 +40,15 @@ const BASE_500 = [
   [17, 103.2, 35],
 ];
 
+/** 5K tests oldest first: [days ago, seconds, 1,000 m splits?, average s/m]. Morning tests, beside that day's other row. */
+const BASE_5K = [
+  [84, 1262, [256, 253, 252, 252, 249], 24],
+  [63, 1251, null, 24],
+  [47, 1243, [251, 249, 248, 248, 247], 25],
+  [26, 1236, [249, 248, 247, 247, 245], 25],
+  [8, 1228, [247, 246, 246, 245, 244], 25],
+];
+
 /** What the demo opens on: a test day with two different earlier boats to race, and notes on all three. */
 export const DEMO_SCENARIO = 'raceday';
 
@@ -172,6 +181,12 @@ export function alexWorkouts(scenario = 'default', today, now = new Date()) {
     } else if (dow === 'Sun') {
       push({ id: `alex-rec-${ago}`, date, time: '18:00', kind: 'recovery', recoveryType: 'Stretch', durationMs: s(20 * 60) });
     }
+  }
+  // Added after the daily rows, so the seeded everyday rows stay exactly as they were.
+  for (const [ago, sec, k, spm] of BASE_5K) {
+    if (ago > span || scenario === 'first') continue;
+    push({ id: `alex-5k-${ago}`, date: addDays(today, -ago), time: '09:00', kind: 'erg', mode: 'test', protocol: '5k', distanceM: 5000, durationMs: s(sec),
+      splits: k ? k.map((x, i) => ({ atM: (i + 1) * 1000, segMs: s(x), spm: spm + (i === 4 ? 1 : 0) })) : null, spm, venue: 'Training center', effort: 8 });
   }
   return out;
 }
